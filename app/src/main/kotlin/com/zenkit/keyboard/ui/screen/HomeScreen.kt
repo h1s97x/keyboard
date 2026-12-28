@@ -2,6 +2,7 @@ package com.zenkit.keyboard.ui.screen
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.background
@@ -54,12 +55,29 @@ data class InputMethodStatus(
 )
 
 fun readInputMethodStatus(context: Context): InputMethodStatus {
-    val resolver = context.contentResolver
-    val enabledRaw = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_INPUT_METHODS) ?: ""
-    val defaultRaw = Settings.Secure.getString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
-    val enabled = enabledRaw.split(':').any { it.trim().equals(ZENKIT_IME_ID, ignoreCase = true) }
-    val isDefault = defaultRaw.trim().equals(ZENKIT_IME_ID, ignoreCase = true)
-    return InputMethodStatus(enabled = enabled, isDefault = isDefault)
+    // targetSdk 34+ 禁止读取 Settings.Secure.ENABLED_INPUT_METHODS / DEFAULT_INPUT_METHOD，
+    // 优先使用 InputMethodManager 公开接口，旧系统再退回 Settings 读取。
+    val imm = context.getSystemService(InputMethodManager::class.java)
+    val enabled = imm?.enabledInputMethodList?.any { isZenKitIme(it.id) } ?: false
+    val currentId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        runCatching { imm?.currentInputMethodInfo?.id }.getOrNull()
+    } else {
+        null
+    }
+    val defaultRaw = currentId ?: runCatching {
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+    }.getOrNull().orEmpty()
+    return InputMethodStatus(enabled = enabled, isDefault = isZenKitIme(defaultRaw))
+}
+
+internal fun isZenKitIme(raw: String): Boolean {
+    val packageName = "com.zenkit.keyboard"
+    val id = raw.trim()
+    if (!id.startsWith("$packageName/", ignoreCase = true)) return false
+    val service = id.substringAfter('/').trim()
+    return service == ".ime.KeyboardImeService" ||
+        service == "ime.KeyboardImeService" ||
+        service == "$packageName.ime.KeyboardImeService"
 }
 
 @Composable
