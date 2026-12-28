@@ -1,0 +1,235 @@
+package com.zenkit.keyboard.ime
+
+import android.content.Intent
+import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.SoundEffectConstants
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.zenkit.keyboard.KeyboardApplication
+import com.zenkit.keyboard.MainActivity
+import com.zenkit.keyboard.domain.InputEffect
+import com.zenkit.keyboard.domain.KeyboardAction
+import com.zenkit.keyboard.domain.KeyboardSession
+import com.zenkit.keyboard.domain.KeyboardState
+import com.zenkit.keyboard.domain.ThemeMode
+import com.zenkit.keyboard.domain.Transition
+import com.zenkit.keyboard.ui.theme.KeyboardTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+class KeyboardImeService : InputMethodService(),
+    LifecycleOwner,
+    SavedStateRegistryOwner,
+    ViewModelStoreOwner {
+
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
+
+    private val vmStore = ViewModelStore()
+    override val viewModelStore: ViewModelStore get() = vmStore
+
+    private val container get() = (application as KeyboardApplication).container
+    private val settingsRepository get() = container.settingsRepository
+
+    private var sessionState by mutableStateOf<KeyboardState?>(null)
+    private var composeViewRef: ComposeView? = null
+    private var serviceScope: CoroutineScope? = null
+
+    private val currentState: KeyboardState
+        get() = sessionState ?: KeyboardSession.initial(settingsRepository.settings.value).also {
+            sessionState = it
+        }
+
+    override fun onCreate() {
+        savedStateRegistryController.performRestore(null)
+        super.onCreate()
+        lifecycleRegistry.currentState = Lifecycle.State.CREATED
+        serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope ->
+            scope.launch {
+                settingsRepository.settings.collect { settings ->
+                    applyTransition(KeyboardSession.applySettings(currentState, settings))
+                }
+            }
+        }
+    }
+
+    override fun onCreateInputView(): View {
+        val composeView = ComposeView(this).apply {
+            setViewTreeLifecycleOwner(this@KeyboardImeService)
+            setViewTreeViewModelStoreOwner(this@KeyboardImeService)
+            setViewTreeSavedStateRegistryOwner(this@KeyboardImeService)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+            setContent {
+                val settings by settingsRepository.settings.collectAsState()
+                val darkTheme = when (settings.themeMode) {
+                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                }
+                KeyboardTheme(darkTheme = darkTheme) {
+                    val state = sessionState ?: KeyboardSession.initial(settings)
+                    KeyboardBoard(
+                        state = state,
+                        onAction = ::onAction,
+                        onOpenSettings = ::openSettings,
+                    )
+                }
+            }
+        }
+        composeViewRef = composeView
+        return composeView
+    }
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        // 新输入会话从干净状态开始，避免遗留组合串
+        sessionState = KeyboardSession.initial(settingsRepository.settings.value)
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        // 收起键盘前把未上屏的拼音/首选词提交，避免输入丢失
+        if (currentState.composing.isNotEmpty()) {
+            applyTransition(
+                KeyboardSession.dispatch(
+                    state = currentState,
+                    action = KeyboardAction.Space,
+                    settings = settingsRepository.settings.value,
+                    nowMillis = System.currentTimeMillis(),
+                ),
+            )
+        }
+        lifecycleRegistry.currentState = Lifecycle.State.STARTED
+        super.onFinishInputView(finishingInput)
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onDestroy() {
+        serviceScope?.cancel()
+        serviceScope = null
+        composeViewRef = null
+        lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+        vmStore.clear()
+        super.onDestroy()
+    }
+
+    private fun onAction(action: KeyboardAction) {
+        val settings = settingsRepository.settings.value
+        performFeedback(settings.vibrateOnKey, settings.soundOnKey)
+        val transition = KeyboardSession.dispatch(
+            state = currentState,
+            action = action,
+            settings = settings,
+            nowMillis = System.currentTimeMillis(),
+        )
+        applyTransition(transition)
+    }
+
+    private fun applyTransition(transition: Transition) {
+        sessionState = transition.state
+        for (effect in transition.effects) {
+            execute(effect)
+        }
+    }
+
+    private fun execute(effect: InputEffect) {
+        when (effect) {
+            is InputEffect.Commit -> currentInputConnection?.commitText(effect.text, 1)
+            is InputEffect.SetComposing -> currentInputConnection?.setComposingText(effect.text, 1)
+            InputEffect.FinishComposing -> currentInputConnection?.setComposingText("", 1)
+            InputEffect.DeleteBackward -> deleteOneCharacter()
+            InputEffect.EditorEnter -> performEnter()
+            is InputEffect.PersistLayout -> settingsRepository.updateLayout(effect.layout)
+        }
+    }
+
+    private fun deleteOneCharacter() {
+        val connection = currentInputConnection ?: return
+        if (!connection.deleteSurroundingTextInCodePoints(1, 0)) {
+            connection.deleteSurroundingText(1, 0)
+        }
+    }
+
+    private fun performEnter() {
+        val connection = currentInputConnection ?: return
+        val info = currentInputEditorInfo
+        if (info == null) {
+            connection.commitText("\n", 1)
+            return
+        }
+        val actionId = info.imeOptions and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
+        if (actionId != EditorInfo.IME_ACTION_NONE &&
+            actionId != EditorInfo.IME_ACTION_UNSPECIFIED &&
+            !noEnterAction
+        ) {
+            connection.performEditorAction(actionId)
+        } else {
+            connection.commitText("\n", 1)
+        }
+    }
+
+    private fun performFeedback(vibrate: Boolean, sound: Boolean) {
+        if (vibrate) vibrateOnce()
+        if (sound) {
+            (composeViewRef ?: window?.window?.decorView)?.playSoundEffect(SoundEffectConstants.CLICK)
+        }
+    }
+
+    private fun vibrateOnce() {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (getSystemService(VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(VIBRATOR_SERVICE) as? Vibrator
+        }
+        if (vibrator?.hasVibrator() == true) {
+            vibrator.vibrate(VibrationEffect.createOneShot(VIBRATE_DURATION_MS, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    }
+
+    private fun openSettings() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true)
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    private companion object {
+        const val VIBRATE_DURATION_MS = 18L
+    }
+}
