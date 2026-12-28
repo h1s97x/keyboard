@@ -6,6 +6,12 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- 设备存在硬件键盘（如模拟器、外接键盘）时点击输入框后软键盘不弹出：`KeyboardImeService` 覆写 `onEvaluateInputViewShown` / `onShowInputRequested`，始终允许显示屏上软键盘。
+- 首次弹出软键盘时崩溃（`ViewTreeLifecycleOwner not found from android.widget.LinearLayout{... #android:id/parentPanel}`）：在 `onCreateInputView` 为输入法窗口 decorView 同步挂载 Lifecycle / ViewModelStore / SavedStateRegistry 所有者。
+- 主页读取输入法状态在 targetSdk 34+ 触发 `SecurityException`（受限设置 `enabled_input_methods`）：改用 `InputMethodManager` 公开接口，并兼容三种 IME service id 写法。
+
 ## [0.1.0] - 2026-12-29
 
 ### Added
