@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ZenKit 输入法</string>
+    <string name="ime_label">ZenKit 输入法</string>
+    <string name="subtype_chinese">中文（拼音）</string>
+    <string name="subtype_english">English</string>
+
+    <!-- 主页 -->
+    <string name="home_title">ZenKit 输入法</string>
+    <string name="home_subtitle">离线拼音键盘 · 26 键与 9 键</string>
+    <string name="action_settings">设置</string>
+    <string name="home_status_title">输入法状态</string>
+    <string name="home_status_enabled">已启用</string>
+    <string name="home_status_disabled">未启用</string>
+    <string name="home_status_default">默认输入法</string>
+    <string name="home_status_not_default">未设为默认</string>
+    <string name="home_action_enable">去启用</string>
+    <string name="home_action_set_default">设为默认</string>
+    <string name="home_enable_hint">点「去启用」打开系统设置，找到「ZenKit 输入法」并打开开关；再回来点「设为默认」，在系统弹窗中选择「ZenKit 输入法」。</string>
+    <string name="home_steps_title">三步开始使用</string>
+    <string name="home_step_1">点「去启用」，在系统输入法设置里打开「ZenKit 输入法」。</string>
+    <string name="home_step_2">回到本页点「设为默认」，在系统弹窗里选择「ZenKit 输入法」。</string>
+    <string name="home_step_3">在下方输入框或其他应用的输入框里开始打字。</string>
+    <string name="home_try_title">试用输入</string>
+    <string name="home_try_placeholder">点这里，试试输入中文…</string>
+    <string name="home_try_clear">清空</string>
+    <string name="home_try_hint">候选词来自内置本地词库；点候选词上屏，空格上屏首选，回车换行。</string>
+    <string name="home_privacy_title">隐私说明</string>
+    <string name="home_privacy_body">完全离线：不申请网络权限，不包含统计或广告，拼音词库与设置仅保存在本机，输入内容不会离开设备。</string>
+    <string name="home_footer">离线 · 无联网权限 · 本地词库</string>
+
+    <!-- 设置页 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_appearance">外观</string>
+    <string name="settings_theme_title">主题模式</string>
+    <string name="settings_theme_desc">「跟随系统」会随系统深浅色自动切换。</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="settings_section_keyboard">键盘</string>
+    <string name="settings_layout_title">键盘布局</string>
+    <string name="settings_layout_desc">9 键仅支持中文拼音；在 9 键下切换到英文会自动回到 26 键。</string>
+    <string name="layout_qwerty">26 键</string>
+    <string name="layout_nine_key">9 键</string>
+    <string name="settings_section_feedback">输入反馈</string>
+    <string name="settings_vibrate_title">按键震动</string>
+    <string name="settings_vibrate_desc">每次按键时轻微震动。</string>
+    <string name="settings_sound_title">按键音效</string>
+    <string name="settings_sound_desc">按键时播放系统点击音。</string>
+    <string name="settings_candidates_title">候选词数量</string>
+    <string name="settings_candidates_desc">候选栏最多显示的候选词个数。</string>
+    <string name="candidate_count_option">%1$d 个</string>
+    <string name="settings_section_about">关于</string>
+    <string name="settings_about_name">应用名称</string>
+    <string name="settings_about_version">当前版本</string>
+    <string name="settings_about_storage">数据存储</string>
+    <string name="settings_about_storage_value">仅本机 SharedPreferences</string>
+    <string name="settings_privacy_title">隐私说明</string>
+    <string name="settings_privacy_body">本应用不申请网络权限，不收集、不上传任何输入内容；拼音词库内置在安装包中，设置与词频相关状态仅保存在本机。</string>
+    <string name="action_back">返回</string>
+    <string name="action_clear">清空</string>
+
+    <!-- 键盘界面 -->
+    <string name="key_symbols">123</string>
+    <string name="key_back_letters">返回</string>
+    <string name="key_space">空格</string>
+    <string name="key_enter">回车</string>
+    <string name="key_language">中/英</string>
+    <string name="key_emoji">表情</string>
+    <string name="key_symbols_label">符号</string>
+    <string name="key_layout_switch_nine">九键</string>
+    <string name="key_layout_switch_qwerty">26键</string>
+    <string name="key_settings">设置</string>
+    <string name="keyboard_hint_qwerty">中文 · 26 键</string>
+    <string name="keyboard_hint_nine">中文 · 9 键</string>
+    <string name="keyboard_hint_english">英文 · 26 键</string>
+    <string name="keyboard_hint_symbols">数字与符号</string>
+    <string name="keyboard_hint_emoji">常用表情</string>
+    <string name="key_shift">切换大小写</string>
+    <string name="key_backspace">退格</string>
+    <string name="key_punctuation_comma">逗号</string>
+    <string name="key_punctuation_period">句号</string>
+</resources>
