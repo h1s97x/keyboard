@@ -16,7 +16,8 @@
 - 浅色 / 深色主题：暖橙强调色与渐变背景，沿用 ZenKit 设计规范；按键按压缩放（spring 动画）与颜色过渡反馈
 - 应用主页：输入法启用状态与默认输入法状态检测（回到前台自动刷新）、去启用、设为默认、三步引导、内置试用输入框、隐私说明
 - 从键盘候选栏齿轮可直接打开设置页
-- 自定义 Canvas 矢量图标与自绘启动图标，不依赖扩展图标库
+- 自定义 Canvas 矢量图标，不依赖扩展图标库
+- 应用图标：已接入 ZenKit v2 图标包 `keyboard`（石板蓝 #5D6B84，圆角键盘机身 + 三行镂空按键与空格键）：432×432 自适应前景 / 背景 PNG（`mipmap-xxxhdpi`）+ 五档密度传统 `ic_launcher.png` / `ic_launcher_round.png` 兜底 + `mipmap-anydpi-v26` 自适应配置，Manifest 使用 `@mipmap/ic_launcher` / `@mipmap/ic_launcher_round`；图标包未提供 monochrome 单色层，未接入 API 33+ 主题图标。
 
 ## 已知限制（MVP）
 
@@ -24,7 +25,6 @@
 - 本地词库为轻量内置词库，只覆盖常用字词与拼写组合，不含完整大词库、模糊音、云输入与用户词频学习
 - 无剪贴板、无长按符号面板、无按键气泡放大预览、无手写 / 语音
 - 未适配平板分屏与横屏专用布局
-- 应用图标为自绘占位（见下方「图标说明」）
 
 ## 技术栈
 
@@ -46,6 +46,10 @@ app/src/main/kotlin/com/zenkit/keyboard/
 app/src/test/java/com/zenkit/keyboard/
 ├── domain/       PinyinEngineTest、KeyboardSessionTest
 └── data/         KeyboardSettingsCodecTest
+app/src/main/res/
+├── mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/  # 五档密度传统 ic_launcher.png / ic_launcher_round.png 兜底
+├── mipmap-xxxhdpi/              # 432×432 自适应前景 / 背景 PNG（ic_launcher_foreground.png / ic_launcher_background.png）
+└── mipmap-anydpi-v26/           # Adaptive Icon 配置（ic_launcher.xml / ic_launcher_round.xml）
 ```
 
 ## 构建与测试
@@ -67,7 +71,13 @@ GRADLE_USER_HOME=F:/gradle ./gradlew :app:testDebugUnitTest :app:assembleDebug \
 
 ## 图标说明
 
-`zenkit-app-icons`（v1 / v2）中没有 keyboard 资产，因此 `res/mipmap-anydpi-v26/ic_launcher*.xml` 引用的自适应图标为自绘占位：`res/drawable/ic_launcher_background.xml`（暖橙底）与 `res/drawable/ic_launcher_foreground.xml`（白色圆角键盘机身 + 橙色键位）。后续若有正式资产可直接替换这两个 drawable。
+启动图标使用 ZenKit v2 图标包 `keyboard` 正式资产（石板蓝 `#5D6B84` 渐变底，圆角键盘机身 + 三行镂空按键与空格键）：
+
+- `res/mipmap-xxxhdpi/ic_launcher_foreground.png` / `ic_launcher_background.png`：432×432 自适应前景 / 背景层，逐字节复制自 `zenkit-app-icons-v2/png/keyboard-foreground.png` 与 `keyboard-background.png`
+- `res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png` / `ic_launcher_round.png`：48 / 72 / 96 / 144 / 192 px 传统图标兜底，由 `zenkit-app-icons-v2/png/keyboard.png`（1024×1024）LANCZOS 缩放
+- `res/mipmap-anydpi-v26/ic_launcher.xml` / `ic_launcher_round.xml`：自适应图标配置，引用 `@mipmap/ic_launcher_background` 与 `@mipmap/ic_launcher_foreground`
+
+图标包未提供 monochrome 单色层，因此未接入 API 33+ 主题图标。
 
 ## 开源参考声明
 

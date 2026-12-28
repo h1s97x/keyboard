@@ -6,6 +6,10 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+
+- 启动图标接入 ZenKit v2 图标包 `keyboard` 正式资产（石板蓝 #5D6B84，圆角键盘机身 + 三行镂空按键与空格键）：432×432 自适应前景 / 背景 PNG（`mipmap-xxxhdpi`）、五档密度 `ic_launcher.png` / `ic_launcher_round.png` 兜底与 `mipmap-anydpi-v26` 自适应配置，移除原有占位矢量 drawable；图标包未提供 monochrome 单色层，未接入 API 33+ 主题图标。
+
 ### Fixed
 
 - 设备存在硬件键盘（如模拟器、外接键盘）时点击输入框后软键盘不弹出：`KeyboardImeService` 覆写 `onEvaluateInputViewShown` / `onShowInputRequested`，始终允许显示屏上软键盘。

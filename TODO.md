@@ -20,6 +20,9 @@
 
 ## 工程
 
-- [ ] 替换自绘占位启动图标：`zenkit-app-icons` v1 / v2 暂无 keyboard 资产，待正式图标加入后替换 `ic_launcher_background.xml` / `ic_launcher_foreground.xml`
 - [ ] 增加仪器化 UI 测试（候选栏点击、布局切换、主题切换截图回归）
 - [ ] 发布构建签名配置与 R8 规则（当前仅 debug 构建验证）
+
+## 图标
+
+- [x] 已接入 ZenKit v2 图标包 `keyboard` 正式图标（石板蓝 #5D6B84，圆角键盘机身 + 三行镂空按键与空格键）：432×432 自适应前景 / 背景 PNG（`mipmap-xxxhdpi`）+ 五档密度传统 `ic_launcher.png` / `ic_launcher_round.png` 兜底 + `mipmap-anydpi-v26` 自适应配置，移除原有占位矢量 drawable。图标包未提供 monochrome 单色层，未接入 API 33+ 主题图标。
