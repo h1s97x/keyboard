@@ -137,6 +137,17 @@ class KeyboardImeService : InputMethodService(),
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    // 系统默认实现在「设备带硬件键盘（模拟器/外接键盘）且未开启在硬件键盘下显示」时会判定不显示软键盘，
+    // 导致点输入框后请求被拒（ImeTracker: onFailed at PHASE_IME_ON_SHOW_SOFT_INPUT_TRUE）。
+    // 本输入法只提供屏上软键盘，因此始终允许显示。
+    override fun onEvaluateInputViewShown(): Boolean = true
+
+    override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
+        if (!onEvaluateInputViewShown()) return false
+        // 非全屏模式（onEvaluateFullscreenMode 恒为 false），跳过 super 的硬件键盘隐藏判断。
+        return true
+    }
+
     override fun onDestroy() {
         serviceScope?.cancel()
         serviceScope = null
