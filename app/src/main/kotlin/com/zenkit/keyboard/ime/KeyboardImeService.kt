@@ -82,6 +82,14 @@ class KeyboardImeService : InputMethodService(),
     }
 
     override fun onCreateInputView(): View {
+        // ComposeView 在 onAttachedToWindow 时会从父视图（InputMethod 窗口根布局）向上查找
+        // ViewTreeLifecycleOwner 来创建 Recomposer；只挂在 ComposeView 自身不够，
+        // 需要把三个 owner 同时挂到窗口 decorView 上，否则首次弹出会抛 IllegalStateException。
+        window?.window?.decorView?.let { decor ->
+            decor.setViewTreeLifecycleOwner(this)
+            decor.setViewTreeViewModelStoreOwner(this)
+            decor.setViewTreeSavedStateRegistryOwner(this)
+        }
         val composeView = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@KeyboardImeService)
             setViewTreeViewModelStoreOwner(this@KeyboardImeService)
