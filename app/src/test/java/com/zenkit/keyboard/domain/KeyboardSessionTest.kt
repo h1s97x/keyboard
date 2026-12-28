@@ -1,0 +1,240 @@
+package com.zenkit.keyboard.domain
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class KeyboardSessionTest {
+    private val settings = KeyboardSettings(
+        vibrateOnKey = false,
+        soundOnKey = false,
+        candidateCount = 5,
+        layoutMode = LayoutMode.QWERTY,
+    )
+
+    private fun start(settings: KeyboardSettings = this.settings): KeyboardState =
+        KeyboardSession.initial(settings)
+
+    private fun type(
+        state: KeyboardState,
+        text: String,
+        settings: KeyboardSettings = this.settings,
+    ): Transition {
+        var current = Transition(state)
+        for (char in text) {
+            current = KeyboardSession.dispatch(current.state, KeyboardAction.Letter(char), settings, 1000L)
+        }
+        return current
+    }
+
+    @Test
+    fun `chinese qwerty builds composing and candidates`() {
+        val transition = type(start(), "ni")
+        val state = transition.state
+        assertEquals("ni", state.composing)
+        assertEquals("ni", state.displayPinyin)
+        assertEquals("你", state.candidates.first().text)
+        assertEquals(listOf<InputEffect>(InputEffect.SetComposing("ni")), transition.effects)
+    }
+
+    @Test
+    fun `selecting candidate commits and clears composing`() {
+        val typed = type(start(), "nihao")
+        val result = KeyboardSession.dispatch(typed.state, KeyboardAction.SelectCandidate(0), settings, 1000L)
+        assertEquals("你好", (result.effects.single() as InputEffect.Commit).text)
+        assertEquals("", result.state.composing)
+        assertTrue(result.state.candidates.isEmpty())
+    }
+
+    @Test
+    fun `space commits first candidate when composing`() {
+        val typed = type(start(), "nihao")
+        val result = KeyboardSession.dispatch(typed.state, KeyboardAction.Space, settings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("你好")), result.effects)
+        assertEquals("", result.state.composing)
+    }
+
+    @Test
+    fun `space without composing commits a plain space`() {
+        val result = KeyboardSession.dispatch(start(), KeyboardAction.Space, settings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit(" ")), result.effects)
+    }
+
+    @Test
+    fun `enter without composing performs editor action`() {
+        val result = KeyboardSession.dispatch(start(), KeyboardAction.Enter, settings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.EditorEnter), result.effects)
+    }
+
+    @Test
+    fun `enter with composing commits first candidate without newline`() {
+        val typed = type(start(), "wo")
+        val result = KeyboardSession.dispatch(typed.state, KeyboardAction.Enter, settings, 1000L)
+        assertEquals("我", (result.effects.single() as InputEffect.Commit).text)
+    }
+
+    @Test
+    fun `backspace edits composing then deletes raw text`() {
+        val typed = type(start(), "nih")
+        val afterFirst = KeyboardSession.dispatch(typed.state, KeyboardAction.Backspace, settings, 1000L)
+        assertEquals("ni", afterFirst.state.composing)
+        assertEquals(listOf<InputEffect>(InputEffect.SetComposing("ni")), afterFirst.effects)
+
+        val afterSecond = KeyboardSession.dispatch(afterFirst.state, KeyboardAction.Backspace, settings, 1000L)
+        assertEquals("n", afterSecond.state.composing)
+
+        val afterThird = KeyboardSession.dispatch(afterSecond.state, KeyboardAction.Backspace, settings, 1000L)
+        assertEquals("", afterThird.state.composing)
+        assertTrue(afterThird.state.candidates.isEmpty())
+        assertEquals(listOf<InputEffect>(InputEffect.FinishComposing), afterThird.effects)
+
+        val afterFourth = KeyboardSession.dispatch(afterThird.state, KeyboardAction.Backspace, settings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.DeleteBackward), afterFourth.effects)
+    }
+
+    @Test
+    fun `english letters commit directly with shift handling`() {
+        val switched = KeyboardSession.dispatch(start(), KeyboardAction.ToggleLanguage, settings, 1000L)
+        assertEquals(InputLanguage.ENGLISH, switched.state.language)
+
+        val lower = KeyboardSession.dispatch(switched.state, KeyboardAction.Letter('a'), settings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("a")), lower.effects)
+
+        val once = KeyboardSession.dispatch(lower.state, KeyboardAction.Shift(2000L), settings, 2000L)
+        assertEquals(ShiftState.ONCE, once.state.shift)
+        val upper = KeyboardSession.dispatch(once.state, KeyboardAction.Letter('b'), settings, 2100L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("B")), upper.effects)
+        assertEquals(ShiftState.OFF, upper.state.shift)
+
+        // 快速双击 Shift -> 大写锁定
+        val firstTap = KeyboardSession.dispatch(upper.state, KeyboardAction.Shift(3000L), settings, 3000L)
+        val secondTap = KeyboardSession.dispatch(firstTap.state, KeyboardAction.Shift(3200L), settings, 3200L)
+        assertEquals(ShiftState.LOCKED, secondTap.state.shift)
+        val lockedLetter = KeyboardSession.dispatch(secondTap.state, KeyboardAction.Letter('c'), settings, 3300L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("C")), lockedLetter.effects)
+        assertEquals(ShiftState.LOCKED, lockedLetter.state.shift)
+        val unlock = KeyboardSession.dispatch(lockedLetter.state, KeyboardAction.Shift(4000L), settings, 4000L)
+        assertEquals(ShiftState.OFF, unlock.state.shift)
+    }
+
+    @Test
+    fun `slow double shift turns shift off`() {
+        val switched = KeyboardSession.dispatch(start(), KeyboardAction.ToggleLanguage, settings, 1000L)
+        val firstTap = KeyboardSession.dispatch(switched.state, KeyboardAction.Shift(1000L), settings, 1000L)
+        val secondTap = KeyboardSession.dispatch(firstTap.state, KeyboardAction.Shift(1500L), settings, 1500L)
+        assertEquals(ShiftState.OFF, secondTap.state.shift)
+    }
+
+    @Test
+    fun `shift is ignored in chinese`() {
+        val transition = KeyboardSession.dispatch(start(), KeyboardAction.Shift(1000L), settings, 1000L)
+        assertEquals(ShiftState.OFF, transition.state.shift)
+        assertTrue(transition.effects.isEmpty())
+    }
+
+    @Test
+    fun `toggle layout switches to nine key and persists`() {
+        val typed = type(start(), "ni")
+        val result = KeyboardSession.dispatch(typed.state, KeyboardAction.ToggleLayout, settings, 1000L)
+        assertEquals(LayoutMode.NINE_KEY, result.state.layout)
+        assertEquals(InputLanguage.CHINESE, result.state.language)
+        assertEquals("", result.state.composing)
+        assertTrue(InputEffect.Commit("你") in result.effects)
+        assertTrue(InputEffect.PersistLayout(LayoutMode.NINE_KEY) in result.effects)
+    }
+
+    @Test
+    fun `nine key typing produces candidates and digit one commits comma`() {
+        val nine = start(settings.copy(layoutMode = LayoutMode.NINE_KEY))
+        assertEquals(LayoutMode.NINE_KEY, nine.layout)
+
+        val first = KeyboardSession.dispatch(nine, KeyboardAction.T9('6'), settings.copy(layoutMode = LayoutMode.NINE_KEY), 1000L)
+        assertEquals("6", first.state.composing)
+        val second = KeyboardSession.dispatch(first.state, KeyboardAction.T9('4'), settings.copy(layoutMode = LayoutMode.NINE_KEY), 1000L)
+        assertEquals("64", second.state.composing)
+        assertTrue(second.state.candidates.isNotEmpty())
+        assertTrue(second.state.displayPinyin.isNotEmpty())
+
+        val comma = KeyboardSession.dispatch(second.state, KeyboardAction.T9('1'), settings.copy(layoutMode = LayoutMode.NINE_KEY), 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("，")), comma.effects)
+    }
+
+    @Test
+    fun `switching to english from nine key falls back to qwerty`() {
+        val nineSettings = settings.copy(layoutMode = LayoutMode.NINE_KEY)
+        val nine = start(nineSettings)
+        val typed = KeyboardSession.dispatch(nine, KeyboardAction.T9('6'), nineSettings, 1000L).state
+        val switched = KeyboardSession.dispatch(typed, KeyboardAction.ToggleLanguage, nineSettings, 1000L)
+        assertEquals(InputLanguage.ENGLISH, switched.state.language)
+        assertEquals(LayoutMode.QWERTY, switched.state.layout)
+        assertTrue(InputEffect.PersistLayout(LayoutMode.QWERTY) in switched.effects)
+    }
+
+    @Test
+    fun `switching to nine key from english forces chinese`() {
+        val switched = KeyboardSession.dispatch(start(), KeyboardAction.ToggleLanguage, settings, 1000L).state
+        assertEquals(InputLanguage.ENGLISH, switched.language)
+        val toNine = KeyboardSession.dispatch(switched, KeyboardAction.ToggleLayout, settings, 1000L)
+        assertEquals(LayoutMode.NINE_KEY, toNine.state.layout)
+        assertEquals(InputLanguage.CHINESE, toNine.state.language)
+    }
+
+    @Test
+    fun `opening symbols commits pending composing`() {
+        val typed = type(start(), "ni")
+        val opened = KeyboardSession.dispatch(typed.state, KeyboardAction.OpenSymbols, settings, 1000L)
+        assertEquals(KeyboardPage.SYMBOLS, opened.state.page)
+        assertEquals("", opened.state.composing)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("你")), opened.effects)
+
+        val symbol = KeyboardSession.dispatch(opened.state, KeyboardAction.Symbol("！"), settings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("！")), symbol.effects)
+
+        val back = KeyboardSession.dispatch(symbol.state, KeyboardAction.BackToLetters, settings, 1000L)
+        assertEquals(KeyboardPage.LETTERS, back.state.page)
+    }
+
+    @Test
+    fun `emoji commits directly and backspace on symbol page deletes text`() {
+        val emoji = KeyboardSession.dispatch(start(), KeyboardAction.OpenEmoji, settings, 1000L)
+        assertEquals(KeyboardPage.EMOJI, emoji.state.page)
+        val commit = KeyboardSession.dispatch(emoji.state, KeyboardAction.Emoji("😀"), settings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("😀")), commit.effects)
+        val del = KeyboardSession.dispatch(commit.state, KeyboardAction.Backspace, settings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.DeleteBackward), del.effects)
+    }
+
+    @Test
+    fun `apply settings recomputes candidates with new limit`() {
+        val typed = type(start(), "shi")
+        assertTrue(typed.state.candidates.size > 3)
+        val applied = KeyboardSession.applySettings(typed.state, settings.copy(candidateCount = 3))
+        assertEquals(3, applied.state.candidates.size)
+    }
+
+    @Test
+    fun `apply settings commits pending before layout change`() {
+        val typed = type(start(), "ni")
+        val applied = KeyboardSession.applySettings(typed.state, settings.copy(layoutMode = LayoutMode.NINE_KEY))
+        assertEquals(LayoutMode.NINE_KEY, applied.state.layout)
+        assertEquals("", applied.state.composing)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("你")), applied.effects)
+    }
+
+    @Test
+    fun `apply settings with same layout keeps state stable`() {
+        val state = type(start(), "ni").state
+        val applied = KeyboardSession.applySettings(state, settings)
+        assertFalse(applied.effects.isNotEmpty())
+        assertEquals("ni", applied.state.composing)
+    }
+
+    @Test
+    fun `invalid candidate index is ignored`() {
+        val typed = type(start(), "ni")
+        val result = KeyboardSession.dispatch(typed.state, KeyboardAction.SelectCandidate(9), settings, 1000L)
+        assertEquals(typed.state, result.state)
+        assertTrue(result.effects.isEmpty())
+    }
+}

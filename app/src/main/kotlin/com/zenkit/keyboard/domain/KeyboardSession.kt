@@ -1,0 +1,331 @@
+package com.zenkit.keyboard.domain
+
+data class KeyboardState(
+    val page: KeyboardPage = KeyboardPage.LETTERS,
+    val language: InputLanguage = InputLanguage.CHINESE,
+    val layout: LayoutMode = LayoutMode.QWERTY,
+    val shift: ShiftState = ShiftState.OFF,
+    val composing: String = "",
+    val displayPinyin: String = "",
+    val candidates: List<Candidate> = emptyList(),
+    val lastShiftTapMillis: Long? = null,
+)
+
+sealed interface KeyboardAction {
+    data class Letter(val char: Char) : KeyboardAction
+    data class T9(val digit: Char) : KeyboardAction
+    data class Symbol(val text: String) : KeyboardAction
+    data class Emoji(val text: String) : KeyboardAction
+    data object Backspace : KeyboardAction
+    data class Shift(val atMillis: Long) : KeyboardAction
+    data object Space : KeyboardAction
+    data object Enter : KeyboardAction
+    data object ToggleLanguage : KeyboardAction
+    data object ToggleLayout : KeyboardAction
+    data object OpenSymbols : KeyboardAction
+    data object OpenEmoji : KeyboardAction
+    data object BackToLetters : KeyboardAction
+    data class SelectCandidate(val index: Int) : KeyboardAction
+}
+
+sealed interface InputEffect {
+    data class Commit(val text: String) : InputEffect
+    data class SetComposing(val text: String) : InputEffect
+    data object FinishComposing : InputEffect
+    data object DeleteBackward : InputEffect
+    data object EditorEnter : InputEffect
+    data class PersistLayout(val layout: LayoutMode) : InputEffect
+}
+
+data class Transition(
+    val state: KeyboardState,
+    val effects: List<InputEffect> = emptyList(),
+)
+
+/**
+ * 纯 Kotlin 键盘状态机：输入动作 -> 新状态 + 需要交给输入法服务执行的副作用。
+ * 不依赖任何 Android 类型，便于单元测试。
+ */
+object KeyboardSession {
+    private const val DOUBLE_SHIFT_INTERVAL_MS = 350L
+
+    fun initial(settings: KeyboardSettings): KeyboardState {
+        val layout = settings.layoutMode
+        return KeyboardState(
+            layout = layout,
+            language = InputLanguage.CHINESE,
+            page = KeyboardPage.LETTERS,
+        )
+    }
+
+    /** 设置变化（候选数、布局、主题等）同步到键盘状态。 */
+    fun applySettings(
+        state: KeyboardState,
+        settings: KeyboardSettings,
+    ): Transition {
+        if (settings.layoutMode == state.layout) {
+            return if (state.composing.isEmpty()) Transition(state) else recompute(state, settings)
+        }
+        var current = state
+        val effects = ArrayList<InputEffect>()
+        val pending = pendingCommit(current)
+        if (pending != null) {
+            effects.add(InputEffect.Commit(pending))
+            current = clearedComposing(current)
+        }
+        current = forceLayout(current, settings.layoutMode)
+        return Transition(current, effects)
+    }
+
+    fun dispatch(
+        state: KeyboardState,
+        action: KeyboardAction,
+        settings: KeyboardSettings,
+        nowMillis: Long,
+    ): Transition = when (action) {
+        is KeyboardAction.Letter -> onLetter(state, action.char, settings)
+        is KeyboardAction.T9 -> onT9(state, action.digit, settings)
+        is KeyboardAction.Symbol -> onDirectText(state, action.text)
+        is KeyboardAction.Emoji -> onDirectText(state, action.text)
+        KeyboardAction.Backspace -> onBackspace(state, settings)
+        is KeyboardAction.Shift -> onShift(state, action.atMillis.takeIf { it > 0 } ?: nowMillis)
+        KeyboardAction.Space -> onSpace(state, settings)
+        KeyboardAction.Enter -> onEnter(state, settings)
+        KeyboardAction.ToggleLanguage -> onToggleLanguage(state, settings)
+        KeyboardAction.ToggleLayout -> onToggleLayout(state, settings)
+        KeyboardAction.OpenSymbols -> onOpenPage(state, KeyboardPage.SYMBOLS)
+        KeyboardAction.OpenEmoji -> onOpenPage(state, KeyboardPage.EMOJI)
+        KeyboardAction.BackToLetters -> Transition(state.copy(page = KeyboardPage.LETTERS))
+        is KeyboardAction.SelectCandidate -> onSelectCandidate(state, action.index)
+    }
+
+    private fun onLetter(
+        state: KeyboardState,
+        char: Char,
+        settings: KeyboardSettings,
+    ): Transition {
+        if (state.page != KeyboardPage.LETTERS) return Transition(state)
+        val letter = char.lowercaseChar()
+        if (letter !in 'a'..'z') return Transition(state)
+        if (state.language == InputLanguage.CHINESE) {
+            if (state.layout == LayoutMode.NINE_KEY) {
+                return onT9(state, PinyinEngine.t9Digit(letter), settings)
+            }
+            val composing = state.composing + letter
+            val next = recompute(
+                state.copy(composing = composing, shift = ShiftState.OFF, lastShiftTapMillis = null),
+                settings,
+            )
+            return next.copy(effects = listOf(InputEffect.SetComposing(composingText(next.state))))
+        }
+        val text = when (state.shift) {
+            ShiftState.OFF -> letter.toString()
+            ShiftState.ONCE -> letter.uppercaseChar().toString()
+            ShiftState.LOCKED -> letter.uppercaseChar().toString()
+        }
+        val nextShift = if (state.shift == ShiftState.ONCE) ShiftState.OFF else state.shift
+        return Transition(
+            state = state.copy(shift = nextShift, lastShiftTapMillis = null),
+            effects = listOf(InputEffect.Commit(text)),
+        )
+    }
+
+    private fun onT9(
+        state: KeyboardState,
+        digit: Char,
+        settings: KeyboardSettings,
+    ): Transition {
+        if (state.page != KeyboardPage.LETTERS) return Transition(state)
+        if (state.language != InputLanguage.CHINESE || state.layout != LayoutMode.NINE_KEY) {
+            return Transition(state)
+        }
+        if (digit == '1') {
+            return Transition(state, listOf(InputEffect.Commit("，")))
+        }
+        if (digit !in '2'..'9') return Transition(state)
+        val composing = state.composing + digit
+        val next = recompute(state.copy(composing = composing), settings)
+        return next.copy(effects = listOf(InputEffect.SetComposing(composingText(next.state))))
+    }
+
+    private fun onDirectText(state: KeyboardState, text: String): Transition {
+        if (text.isEmpty()) return Transition(state)
+        return Transition(state, listOf(InputEffect.Commit(text)))
+    }
+
+    private fun onBackspace(state: KeyboardState, settings: KeyboardSettings): Transition {
+        if (state.page != KeyboardPage.LETTERS) {
+            return Transition(state, listOf(InputEffect.DeleteBackward))
+        }
+        if (state.composing.isEmpty()) {
+            return Transition(state, listOf(InputEffect.DeleteBackward))
+        }
+        val composing = state.composing.dropLast(1)
+        if (composing.isEmpty()) {
+            return Transition(
+                state = clearedComposing(state),
+                effects = listOf(InputEffect.FinishComposing),
+            )
+        }
+        val next = recompute(state.copy(composing = composing), settings)
+        return next.copy(effects = listOf(InputEffect.SetComposing(composingText(next.state))))
+    }
+
+    private fun onShift(state: KeyboardState, nowMillis: Long): Transition {
+        if (state.page != KeyboardPage.LETTERS) return Transition(state)
+        if (state.language != InputLanguage.ENGLISH) return Transition(state)
+        val nextShift: ShiftState
+        val nextTapMillis: Long?
+        when (state.shift) {
+            ShiftState.OFF -> {
+                nextShift = ShiftState.ONCE
+                nextTapMillis = nowMillis
+            }
+            ShiftState.ONCE -> {
+                val last = state.lastShiftTapMillis
+                if (last != null && nowMillis - last <= DOUBLE_SHIFT_INTERVAL_MS) {
+                    nextShift = ShiftState.LOCKED
+                } else {
+                    nextShift = ShiftState.OFF
+                }
+                nextTapMillis = null
+            }
+            ShiftState.LOCKED -> {
+                nextShift = ShiftState.OFF
+                nextTapMillis = null
+            }
+        }
+        return Transition(state.copy(shift = nextShift, lastShiftTapMillis = nextTapMillis))
+    }
+
+    private fun onSpace(state: KeyboardState, settings: KeyboardSettings): Transition {
+        if (state.page != KeyboardPage.LETTERS) {
+            return Transition(state, listOf(InputEffect.Commit(" ")))
+        }
+        val pending = pendingCommit(state)
+        if (pending != null) {
+            return Transition(clearedComposing(state), listOf(InputEffect.Commit(pending)))
+        }
+        return Transition(state, listOf(InputEffect.Commit(" ")))
+    }
+
+    private fun onEnter(state: KeyboardState, settings: KeyboardSettings): Transition {
+        if (state.page == KeyboardPage.LETTERS) {
+            val pending = pendingCommit(state)
+            if (pending != null) {
+                return Transition(clearedComposing(state), listOf(InputEffect.Commit(pending)))
+            }
+        }
+        return Transition(state, listOf(InputEffect.EditorEnter))
+    }
+
+    private fun onSelectCandidate(state: KeyboardState, index: Int): Transition {
+        val candidate = state.candidates.getOrNull(index) ?: return Transition(state)
+        return Transition(
+            state = clearedComposing(state),
+            effects = listOf(InputEffect.Commit(candidate.text)),
+        )
+    }
+
+    private fun onOpenPage(state: KeyboardState, page: KeyboardPage): Transition {
+        val effects = ArrayList<InputEffect>()
+        var current = state
+        val pending = pendingCommit(current)
+        if (pending != null) {
+            effects.add(InputEffect.Commit(pending))
+            current = clearedComposing(current)
+        }
+        current = current.copy(page = page)
+        return Transition(current, effects)
+    }
+
+    private fun onToggleLanguage(state: KeyboardState, settings: KeyboardSettings): Transition {
+        val effects = ArrayList<InputEffect>()
+        var current = state
+        val pending = pendingCommit(current)
+        if (pending != null) {
+            effects.add(InputEffect.Commit(pending))
+            current = clearedComposing(current)
+        }
+        val nextLanguage = if (current.language == InputLanguage.CHINESE) {
+            InputLanguage.ENGLISH
+        } else {
+            InputLanguage.CHINESE
+        }
+        current = current.copy(language = nextLanguage, shift = ShiftState.OFF, lastShiftTapMillis = null)
+        if (nextLanguage == InputLanguage.ENGLISH && current.layout == LayoutMode.NINE_KEY) {
+            // 9 键不支持英文：切英文时回到 26 键并持久化
+            current = forceLayout(current, LayoutMode.QWERTY)
+            effects.add(InputEffect.PersistLayout(LayoutMode.QWERTY))
+        }
+        return Transition(current, effects)
+    }
+
+    private fun onToggleLayout(state: KeyboardState, settings: KeyboardSettings): Transition {
+        val effects = ArrayList<InputEffect>()
+        var current = state
+        val pending = pendingCommit(current)
+        if (pending != null) {
+            effects.add(InputEffect.Commit(pending))
+            current = clearedComposing(current)
+        }
+        val nextLayout = if (current.layout == LayoutMode.QWERTY) LayoutMode.NINE_KEY else LayoutMode.QWERTY
+        current = forceLayout(current, nextLayout)
+        effects.add(InputEffect.PersistLayout(nextLayout))
+        return Transition(current, effects)
+    }
+
+    /** 切换布局：9 键强制中文拼音；重置 Shift 与组合状态。 */
+    private fun forceLayout(state: KeyboardState, layout: LayoutMode): KeyboardState {
+        val language = if (layout == LayoutMode.NINE_KEY) InputLanguage.CHINESE else state.language
+        return clearedComposing(
+            state.copy(
+                layout = layout,
+                language = language,
+                shift = ShiftState.OFF,
+                lastShiftTapMillis = null,
+            ),
+        )
+    }
+
+    private fun recompute(
+        state: KeyboardState,
+        settings: KeyboardSettings,
+        effects: List<InputEffect> = emptyList(),
+    ): Transition {
+        if (state.composing.isEmpty()) {
+            return Transition(state.copy(displayPinyin = "", candidates = emptyList()), effects)
+        }
+        val useT9 = state.layout == LayoutMode.NINE_KEY
+        val candidates = PinyinEngineHolder.engine.candidates(
+            input = state.composing,
+            useT9 = useT9,
+            limit = settings.candidateCount,
+        )
+        val displayPinyin = if (useT9) {
+            candidates.firstOrNull()?.pinyin ?: state.composing
+        } else {
+            state.composing
+        }
+        return Transition(
+            state = state.copy(displayPinyin = displayPinyin, candidates = candidates),
+            effects = effects,
+        )
+    }
+
+    private fun composingText(state: KeyboardState): String =
+        if (state.layout == LayoutMode.NINE_KEY) state.displayPinyin else state.composing
+
+    private fun pendingCommit(state: KeyboardState): String? {
+        if (state.composing.isEmpty()) return null
+        return state.candidates.firstOrNull()?.text ?: state.composing
+    }
+
+    private fun clearedComposing(state: KeyboardState): KeyboardState =
+        state.copy(composing = "", displayPinyin = "", candidates = emptyList())
+}
+
+/** 共享一个只读词典引擎实例，避免每次重建词典索引。 */
+internal object PinyinEngineHolder {
+    val engine: PinyinEngine by lazy { PinyinEngine() }
+}
