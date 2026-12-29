@@ -1,15 +1,21 @@
 package com.zenkit.keyboard.ime
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -21,10 +27,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,6 +59,8 @@ import com.zenkit.keyboard.ui.components.KeySurface
 import com.zenkit.keyboard.ui.components.SettingsGlyph
 import com.zenkit.keyboard.ui.components.ShiftGlyph
 import com.zenkit.keyboard.ui.components.keyContentColor
+import com.zenkit.keyboard.ui.components.pressBounce
+import com.zenkit.keyboard.ui.theme.KeyboardMotion
 import com.zenkit.keyboard.ui.theme.LocalKeyboardPalette
 
 private val QWERTY_ROWS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -78,6 +92,11 @@ private val EMOJI_ROWS = listOf(
     listOf("🔥", "✨", "🌹", "🍎", "☕", "🍺", "⚽", "🚗"),
 )
 
+private data class BoardKey(
+    val page: KeyboardPage,
+    val layout: LayoutMode,
+)
+
 @Composable
 fun KeyboardBoard(
     state: KeyboardState,
@@ -103,14 +122,24 @@ fun KeyboardBoard(
                     .height(1.dp)
                     .background(palette.divider),
             )
-            when (state.page) {
-                KeyboardPage.LETTERS -> if (state.layout == LayoutMode.NINE_KEY) {
-                    NineKeyBoard(state = state, onAction = onAction)
-                } else {
-                    QwertyBoard(state = state, onAction = onAction)
+            // 字母 / 符号 / Emoji 页以及 26 键 / 9 键之间切换时淡入淡出
+            AnimatedContent(
+                targetState = BoardKey(state.page, state.layout),
+                transitionSpec = {
+                    fadeIn(animationSpec = KeyboardMotion.fastTween()) togetherWith
+                        fadeOut(animationSpec = KeyboardMotion.fastTween())
+                },
+                label = "boardPage",
+            ) { key ->
+                when (key.page) {
+                    KeyboardPage.LETTERS -> if (key.layout == LayoutMode.NINE_KEY) {
+                        NineKeyBoard(state = state, onAction = onAction)
+                    } else {
+                        QwertyBoard(state = state, onAction = onAction)
+                    }
+                    KeyboardPage.SYMBOLS -> SymbolBoard(onAction = onAction)
+                    KeyboardPage.EMOJI -> EmojiBoard(onAction = onAction)
                 }
-                KeyboardPage.SYMBOLS -> SymbolBoard(onAction = onAction)
-                KeyboardPage.EMOJI -> EmojiBoard(onAction = onAction)
             }
         }
     }
@@ -131,7 +160,10 @@ private fun CandidateBar(
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconTap(onClick = onOpenSettings) {
+        IconTap(
+            contentDescription = stringResource(R.string.key_settings),
+            onClick = onOpenSettings,
+        ) {
             SettingsGlyph(color = palette.muted, size = 19.dp)
         }
         if (state.displayPinyin.isNotEmpty()) {
@@ -165,16 +197,10 @@ private fun CandidateBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 state.candidates.forEachIndexed { index, candidate ->
-                    Text(
+                    CandidateItem(
                         text = candidate.text,
-                        color = palette.text,
-                        fontSize = if (index == 0) 21.sp else 19.sp,
-                        fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onAction(KeyboardAction.SelectCandidate(index)) }
-                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                        primary = index == 0,
+                        onClick = { onAction(KeyboardAction.SelectCandidate(index)) },
                     )
                 }
             }
@@ -182,20 +208,81 @@ private fun CandidateBar(
         val layoutLabel = stringResource(
             if (state.layout == LayoutMode.QWERTY) R.string.key_layout_switch_nine else R.string.key_layout_switch_qwerty,
         )
+        val layoutInteraction = remember { MutableInteractionSource() }
+        val layoutPressed by layoutInteraction.collectIsPressedAsState()
+        val layoutBackground by animateColorAsState(
+            targetValue = if (layoutPressed) palette.surfaceHigh else Color.Transparent,
+            animationSpec = KeyboardMotion.fastTween(),
+            label = "layoutSwitchBackground",
+        )
         Text(
             text = layoutLabel,
             color = palette.text,
             fontSize = 13.sp,
             maxLines = 1,
             modifier = Modifier
+                .pressBounce(layoutInteraction, pressedScale = 0.9f)
                 .clip(RoundedCornerShape(8.dp))
-                .clickable { onAction(KeyboardAction.ToggleLayout) }
+                .background(layoutBackground)
+                .clickable(
+                    interactionSource = layoutInteraction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = { onAction(KeyboardAction.ToggleLayout) },
+                )
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         )
-        IconTap(onClick = { onAction(KeyboardAction.OpenEmoji) }) {
+        IconTap(
+            contentDescription = stringResource(R.string.key_emoji),
+            onClick = { onAction(KeyboardAction.OpenEmoji) },
+        ) {
             EmojiGlyph(color = palette.text, size = 20.dp)
         }
     }
+}
+
+@Composable
+private fun CandidateItem(
+    text: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalKeyboardPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val background by animateColorAsState(
+        targetValue = when {
+            primary -> palette.accentSoft
+            pressed -> palette.surfaceHigh
+            else -> Color.Transparent
+        },
+        animationSpec = KeyboardMotion.fastTween(),
+        label = "candidateBackground",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (primary) palette.onAccentSoft else palette.text,
+        animationSpec = KeyboardMotion.fastTween(),
+        label = "candidateContent",
+    )
+    Text(
+        text = text,
+        color = contentColor,
+        fontSize = if (primary) 21.sp else 19.sp,
+        fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
+        maxLines = 1,
+        modifier = Modifier
+            .padding(horizontal = 1.dp)
+            .pressBounce(interaction, pressedScale = 0.9f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(background)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
 }
 
 @Composable
@@ -212,7 +299,10 @@ private fun HintBar(
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconTap(onClick = onOpenSettings) {
+        IconTap(
+            contentDescription = stringResource(R.string.key_settings),
+            onClick = onOpenSettings,
+        ) {
             SettingsGlyph(color = palette.muted, size = 19.dp)
         }
         Text(
@@ -241,14 +331,37 @@ private fun hintText(state: KeyboardState): String = when (state.page) {
 @Composable
 private fun IconTap(
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val palette = LocalKeyboardPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val background by animateColorAsState(
+        targetValue = if (pressed) palette.surfaceHigh else Color.Transparent,
+        animationSpec = KeyboardMotion.fastTween(),
+        label = "iconTapBackground",
+    )
     Box(
         modifier = modifier
+            .pressBounce(interaction, pressedScale = 0.88f)
             .size(38.dp)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .background(background)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -273,7 +386,12 @@ private fun SpaceKey(
     onClick: () -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
-    KeySurface(modifier = modifier, style = KeyButtonStyle.NORMAL, onClick = onClick) {
+    KeySurface(
+        modifier = modifier,
+        style = KeyButtonStyle.NORMAL,
+        onClick = onClick,
+        contentDescription = stringResource(R.string.key_space),
+    ) {
         Box(
             modifier = Modifier
                 .width(46.dp)
@@ -328,6 +446,7 @@ private fun QwertyBoard(
                 modifier = Modifier.weight(1.5f).fillMaxHeight().padding(2.5.dp),
                 style = shiftStyle,
                 onClick = { onAction(KeyboardAction.Shift(System.currentTimeMillis())) },
+                contentDescription = stringResource(R.string.key_shift),
             ) {
                 ShiftGlyph(color = keyContentColor(palette, shiftStyle), filled = shiftActive, size = 22.dp)
             }
@@ -343,6 +462,7 @@ private fun QwertyBoard(
                 modifier = Modifier.weight(1.5f).fillMaxHeight().padding(2.5.dp),
                 style = KeyButtonStyle.SPECIAL,
                 onClick = { onAction(KeyboardAction.Backspace) },
+                contentDescription = stringResource(R.string.key_backspace),
             ) {
                 BackspaceGlyph(color = palette.text, size = 22.dp)
             }
@@ -382,6 +502,7 @@ private fun QwertyBoard(
                 modifier = Modifier.weight(1.5f).fillMaxHeight().padding(2.5.dp),
                 style = KeyButtonStyle.ACCENT,
                 onClick = { onAction(KeyboardAction.Enter) },
+                contentDescription = stringResource(R.string.key_enter),
             ) {
                 EnterGlyph(color = palette.onAccent, size = 22.dp)
             }
@@ -428,6 +549,7 @@ private fun NineKeyBoard(
                 modifier = Modifier.weight(1f).fillMaxHeight().padding(2.5.dp),
                 style = KeyButtonStyle.SPECIAL,
                 onClick = { onAction(KeyboardAction.Backspace) },
+                contentDescription = stringResource(R.string.key_backspace),
             ) {
                 BackspaceGlyph(color = palette.text, size = 22.dp)
             }
@@ -448,6 +570,7 @@ private fun NineKeyBoard(
                 modifier = Modifier.weight(1.4f).fillMaxHeight().padding(2.5.dp),
                 style = KeyButtonStyle.ACCENT,
                 onClick = { onAction(KeyboardAction.Enter) },
+                contentDescription = stringResource(R.string.key_enter),
             ) {
                 EnterGlyph(color = palette.onAccent, size = 22.dp)
             }
@@ -470,7 +593,12 @@ private fun SymbolBoard(onAction: (KeyboardAction) -> Unit) {
                 }
             }
         }
-        ControlRow(secondaryLabel = stringResource(R.string.key_emoji), secondaryAction = KeyboardAction.OpenEmoji, onAction = onAction)
+        ControlRow(
+            secondaryLabel = stringResource(R.string.key_emoji),
+            secondaryDescription = stringResource(R.string.key_emoji),
+            secondaryAction = KeyboardAction.OpenEmoji,
+            onAction = onAction,
+        )
     }
 }
 
@@ -489,13 +617,19 @@ private fun EmojiBoard(onAction: (KeyboardAction) -> Unit) {
                 }
             }
         }
-        ControlRow(secondaryLabel = stringResource(R.string.key_symbols), secondaryAction = KeyboardAction.OpenSymbols, onAction = onAction)
+        ControlRow(
+            secondaryLabel = stringResource(R.string.key_symbols),
+            secondaryDescription = stringResource(R.string.key_symbols_label),
+            secondaryAction = KeyboardAction.OpenSymbols,
+            onAction = onAction,
+        )
     }
 }
 
 @Composable
 private fun ControlRow(
     secondaryLabel: String,
+    secondaryDescription: String,
     secondaryAction: KeyboardAction,
     onAction: (KeyboardAction) -> Unit,
 ) {
@@ -505,6 +639,7 @@ private fun ControlRow(
             modifier = Modifier.weight(1.3f).fillMaxHeight().padding(2.5.dp),
             style = KeyButtonStyle.SPECIAL,
             onClick = { onAction(KeyboardAction.BackToLetters) },
+            contentDescription = stringResource(R.string.key_back_letters),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BackGlyph(color = palette.text, size = 16.dp)
@@ -521,6 +656,7 @@ private fun ControlRow(
             modifier = Modifier.weight(1f).fillMaxHeight().padding(2.5.dp),
             style = KeyButtonStyle.SPECIAL,
             fontSize = if (secondaryLabel.length > 2) 13 else 15,
+            contentDescription = secondaryDescription,
             onClick = { onAction(secondaryAction) },
         )
         SpaceKey(
@@ -531,6 +667,7 @@ private fun ControlRow(
             modifier = Modifier.weight(1.1f).fillMaxHeight().padding(2.5.dp),
             style = KeyButtonStyle.SPECIAL,
             onClick = { onAction(KeyboardAction.Backspace) },
+            contentDescription = stringResource(R.string.key_backspace),
         ) {
             BackspaceGlyph(color = palette.text, size = 22.dp)
         }
@@ -538,6 +675,7 @@ private fun ControlRow(
             modifier = Modifier.weight(1.3f).fillMaxHeight().padding(2.5.dp),
             style = KeyButtonStyle.ACCENT,
             onClick = { onAction(KeyboardAction.Enter) },
+            contentDescription = stringResource(R.string.key_enter),
         ) {
             EnterGlyph(color = palette.onAccent, size = 22.dp)
         }
