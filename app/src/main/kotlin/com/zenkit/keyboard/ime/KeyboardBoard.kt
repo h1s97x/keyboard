@@ -7,9 +7,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,11 +41,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.keyboard.R
+import com.zenkit.keyboard.domain.CANDIDATE_PAGE_SIZE
 import com.zenkit.keyboard.domain.InputLanguage
 import com.zenkit.keyboard.domain.KeyLongPress
 import com.zenkit.keyboard.domain.KeyboardAction
@@ -192,20 +197,84 @@ private fun CandidateBar(
                     .padding(start = 6.dp),
             )
         } else {
-            Row(
+            val pages = remember(state.candidates) {
+                state.candidates.chunked(CANDIDATE_PAGE_SIZE)
+            }
+            val pagerState = rememberPagerState(pageCount = { pages.size })
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.Center,
             ) {
-                state.candidates.forEachIndexed { index, candidate ->
-                    CandidateItem(
-                        text = candidate.text,
-                        primary = index == 0,
-                        onClick = { onAction(KeyboardAction.SelectCandidate(index)) },
-                    )
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    pageSpacing = 4.dp,
+                ) { page ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        pages[page].forEachIndexed { indexInPage, candidate ->
+                            val index = page * CANDIDATE_PAGE_SIZE + indexInPage
+                            CandidateItem(
+                                text = candidate.text,
+                                primary = index == 0,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onAction(KeyboardAction.SelectCandidate(index)) },
+                            )
+                        }
+                        repeat(CANDIDATE_PAGE_SIZE - pages[page].size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                if (pages.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 3.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(pages.size) { page ->
+                            val active = page == pagerState.currentPage
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 2.dp)
+                                    .size(if (active) 5.dp else 3.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        if (active) palette.accent else palette.muted.copy(alpha = 0.5f),
+                                    ),
+                            )
+                        }
+                    }
                 }
             }
+        }
+        if (state.composing.isNotEmpty() && (state.hasMoreCandidates || state.candidateExpanded)) {
+            val expandLabel = stringResource(
+                if (state.candidateExpanded) R.string.candidate_collapse else R.string.candidate_expand,
+            )
+            val expandInteraction = remember { MutableInteractionSource() }
+            Text(
+                text = expandLabel,
+                color = palette.accent,
+                fontSize = 12.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                        interactionSource = expandInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = { onAction(KeyboardAction.ToggleCandidateExpand) },
+                    )
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+            )
         }
         val layoutLabel = stringResource(
             if (state.layout == LayoutMode.QWERTY) R.string.key_layout_switch_nine else R.string.key_layout_switch_qwerty,
@@ -248,6 +317,7 @@ private fun CandidateItem(
     text: String,
     primary: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
     val interaction = remember { MutableInteractionSource() }
@@ -272,7 +342,9 @@ private fun CandidateItem(
         fontSize = if (primary) 21.sp else 19.sp,
         fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
         maxLines = 1,
-        modifier = Modifier
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        modifier = modifier
             .padding(horizontal = 1.dp)
             .pressBounce(interaction, pressedScale = 0.9f)
             .clip(RoundedCornerShape(10.dp))

@@ -413,6 +413,55 @@ class KeyboardSessionTest {
     }
 
     @Test
+    fun `candidate bar expands and collapses extra candidates`() {
+        val typed = type(start(), "shi")
+        assertEquals(5, typed.state.candidates.size)
+        assertTrue(typed.state.hasMoreCandidates)
+        assertFalse(typed.state.candidateExpanded)
+
+        val expanded = KeyboardSession.dispatch(
+            typed.state,
+            KeyboardAction.ToggleCandidateExpand,
+            settings,
+            1000L,
+        )
+        assertTrue(expanded.state.candidateExpanded)
+        assertTrue(expanded.state.candidates.size > typed.state.candidates.size)
+        assertEquals(typed.state.candidates, expanded.state.candidates.take(5))
+
+        val collapsed = KeyboardSession.dispatch(
+            expanded.state,
+            KeyboardAction.ToggleCandidateExpand,
+            settings,
+            1000L,
+        )
+        assertFalse(collapsed.state.candidateExpanded)
+        assertEquals(typed.state.candidates, collapsed.state.candidates)
+    }
+
+    @Test
+    fun `typing collapses expanded candidates and toggle is ignored when idle`() {
+        val typed = type(start(), "shi")
+        val expanded = KeyboardSession.dispatch(
+            typed.state,
+            KeyboardAction.ToggleCandidateExpand,
+            settings,
+            1000L,
+        ).state
+        assertTrue(expanded.candidateExpanded)
+        val next = KeyboardSession.dispatch(expanded, KeyboardAction.Letter('i'), settings, 1000L)
+        assertFalse(next.state.candidateExpanded)
+        assertEquals(
+            type(start(), "shii").state.candidates,
+            next.state.candidates,
+        )
+
+        val idle = KeyboardSession.dispatch(start(), KeyboardAction.ToggleCandidateExpand, settings, 1000L)
+        assertFalse(idle.state.candidateExpanded)
+        assertTrue(idle.effects.isEmpty())
+    }
+
+    @Test
     fun `user lexicon update re-ranks composing candidates`() {
         val typed = type(start(), "ni")
         val applied = KeyboardSession.applyUserLexicon(

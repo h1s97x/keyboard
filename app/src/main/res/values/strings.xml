@@ -96,6 +96,8 @@
     <string name="keyboard_hint_english_nine">英文 · 9 键</string>
     <string name="keyboard_hint_symbols">数字与符号</string>
     <string name="keyboard_hint_emoji">常用表情</string>
+    <string name="candidate_expand">更多</string>
+    <string name="candidate_collapse">收起</string>
     <string name="key_shift">切换大小写</string>
     <string name="key_backspace">退格</string>
     <string name="key_punctuation_comma">逗号</string>

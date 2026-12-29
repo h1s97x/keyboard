@@ -51,6 +51,9 @@ data class KeyboardSettings(
     }
 }
 
+/** 候选栏每页显示的候选数量（滑动翻页指示按此分页）。 */
+const val CANDIDATE_PAGE_SIZE = 5
+
 data class Candidate(
     val text: String,
     val pinyin: String,

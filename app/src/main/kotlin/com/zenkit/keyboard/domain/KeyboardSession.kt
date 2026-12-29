@@ -8,6 +8,8 @@ data class KeyboardState(
     val composing: String = "",
     val displayPinyin: String = "",
     val candidates: List<Candidate> = emptyList(),
+    val candidateExpanded: Boolean = false,
+    val hasMoreCandidates: Boolean = false,
     val lastShiftTapMillis: Long? = null,
     val userWords: List<UserWord> = emptyList(),
 )
@@ -26,6 +28,7 @@ sealed interface KeyboardAction {
     data object OpenSymbols : KeyboardAction
     data object OpenEmoji : KeyboardAction
     data object BackToLetters : KeyboardAction
+    data object ToggleCandidateExpand : KeyboardAction
     data class SelectCandidate(val index: Int) : KeyboardAction
 }
 
@@ -50,6 +53,7 @@ data class Transition(
  */
 object KeyboardSession {
     private const val DOUBLE_SHIFT_INTERVAL_MS = 350L
+    private const val EXPANDED_CANDIDATE_LIMIT = 30
 
     fun initial(
         settings: KeyboardSettings,
@@ -113,6 +117,7 @@ object KeyboardSession {
         KeyboardAction.OpenSymbols -> onOpenPage(state, KeyboardPage.SYMBOLS)
         KeyboardAction.OpenEmoji -> onOpenPage(state, KeyboardPage.EMOJI)
         KeyboardAction.BackToLetters -> Transition(state.copy(page = KeyboardPage.LETTERS))
+        KeyboardAction.ToggleCandidateExpand -> onToggleCandidateExpand(state, settings)
         is KeyboardAction.SelectCandidate -> onSelectCandidate(state, action.index)
     }
 
@@ -130,7 +135,12 @@ object KeyboardSession {
             }
             val composing = state.composing + letter
             val next = recompute(
-                state.copy(composing = composing, shift = ShiftState.OFF, lastShiftTapMillis = null),
+                state.copy(
+                    composing = composing,
+                    candidateExpanded = false,
+                    shift = ShiftState.OFF,
+                    lastShiftTapMillis = null,
+                ),
                 settings,
             )
             return next.copy(effects = listOf(InputEffect.SetComposing(composingText(next.state))))
@@ -150,7 +160,12 @@ object KeyboardSession {
         }
         val composing = state.composing + text
         val next = recompute(
-            state.copy(composing = composing, shift = nextShift, lastShiftTapMillis = null),
+            state.copy(
+                composing = composing,
+                candidateExpanded = false,
+                shift = nextShift,
+                lastShiftTapMillis = null,
+            ),
             settings,
         )
         return next.copy(effects = listOf(InputEffect.SetComposing(composing)))
@@ -171,7 +186,7 @@ object KeyboardSession {
         }
         if (digit !in '2'..'9') return Transition(state)
         val composing = state.composing + digit
-        val next = recompute(state.copy(composing = composing), settings)
+        val next = recompute(state.copy(composing = composing, candidateExpanded = false), settings)
         return next.copy(effects = listOf(InputEffect.SetComposing(composingText(next.state))))
     }
 
@@ -194,7 +209,7 @@ object KeyboardSession {
                 effects = listOf(InputEffect.FinishComposing),
             )
         }
-        val next = recompute(state.copy(composing = composing), settings)
+        val next = recompute(state.copy(composing = composing, candidateExpanded = false), settings)
         return next.copy(effects = listOf(InputEffect.SetComposing(composingText(next.state))))
     }
 
@@ -284,6 +299,14 @@ object KeyboardSession {
         return Transition(state, listOf(InputEffect.EditorEnter))
     }
 
+    private fun onToggleCandidateExpand(state: KeyboardState, settings: KeyboardSettings): Transition {
+        if (state.composing.isEmpty()) return Transition(state)
+        return recompute(
+            state.copy(candidateExpanded = !state.candidateExpanded),
+            settings,
+        )
+    }
+
     private fun onSelectCandidate(state: KeyboardState, index: Int): Transition {
         val candidate = state.candidates.getOrNull(index) ?: return Transition(state)
         return Transition(
@@ -354,44 +377,58 @@ object KeyboardSession {
             return Transition(state.copy(displayPinyin = "", candidates = emptyList()), effects)
         }
         val useT9 = state.layout == LayoutMode.NINE_KEY
+        val displayLimit = if (state.candidateExpanded) EXPANDED_CANDIDATE_LIMIT else settings.candidateCount
         if (state.language == InputLanguage.ENGLISH) {
             if (!useT9) {
                 val literal = state.composing
-                val suggestions = EnglishEngineHolder.engine.suggestions(
+                val allSuggestions = EnglishEngineHolder.engine.suggestions(
                     raw = literal,
-                    limit = (settings.candidateCount - 1).coerceAtLeast(0),
-                )
+                    limit = EXPANDED_CANDIDATE_LIMIT - 1,
+                ).filter { it != literal }
+                val shown = allSuggestions.take((displayLimit - 1).coerceAtLeast(0))
                 val candidates = buildList {
                     add(Candidate(text = literal, pinyin = ""))
-                    for (word in suggestions) {
-                        if (word != literal) add(Candidate(text = word, pinyin = ""))
-                    }
-                }.take(settings.candidateCount)
+                    for (word in shown) add(Candidate(text = word, pinyin = ""))
+                }
                 return Transition(
-                    state = state.copy(displayPinyin = "", candidates = candidates),
+                    state = state.copy(
+                        displayPinyin = "",
+                        candidates = candidates,
+                        hasMoreCandidates = allSuggestions.size > shown.size,
+                    ),
                     effects = effects,
                 )
             }
-            val words = EnglishEngineHolder.engine.t9Candidates(state.composing, settings.candidateCount)
+            val allWords = EnglishEngineHolder.engine.t9Candidates(state.composing, EXPANDED_CANDIDATE_LIMIT)
+            val words = allWords.take(displayLimit)
             val candidates = words.map { word -> Candidate(text = word, pinyin = "") }
             return Transition(
-                state = state.copy(displayPinyin = state.composing, candidates = candidates),
+                state = state.copy(
+                    displayPinyin = state.composing,
+                    candidates = candidates,
+                    hasMoreCandidates = allWords.size > words.size,
+                ),
                 effects = effects,
             )
         }
-        val candidates = PinyinEngineHolder.engine.candidates(
+        val allCandidates = PinyinEngineHolder.engine.candidates(
             input = state.composing,
             useT9 = useT9,
-            limit = settings.candidateCount,
+            limit = EXPANDED_CANDIDATE_LIMIT,
             userWords = state.userWords,
         )
+        val candidates = allCandidates.take(displayLimit)
         val displayPinyin = if (useT9) {
             candidates.firstOrNull()?.pinyin ?: state.composing
         } else {
             state.composing
         }
         return Transition(
-            state = state.copy(displayPinyin = displayPinyin, candidates = candidates),
+            state = state.copy(
+                displayPinyin = displayPinyin,
+                candidates = candidates,
+                hasMoreCandidates = allCandidates.size > candidates.size,
+            ),
             effects = effects,
         )
     }
@@ -405,7 +442,13 @@ object KeyboardSession {
     }
 
     private fun clearedComposing(state: KeyboardState): KeyboardState =
-        state.copy(composing = "", displayPinyin = "", candidates = emptyList())
+        state.copy(
+            composing = "",
+            displayPinyin = "",
+            candidates = emptyList(),
+            candidateExpanded = false,
+            hasMoreCandidates = false,
+        )
 
     /** 中文候选上屏时一并记入用户词库；英文候选（无拼音）不记。 */
     private fun appendRemember(effects: MutableList<InputEffect>, candidate: Candidate) {
