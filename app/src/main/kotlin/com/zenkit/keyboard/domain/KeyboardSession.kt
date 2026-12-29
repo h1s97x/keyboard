@@ -40,6 +40,7 @@ sealed interface InputEffect {
     data object EditorEnter : InputEffect
     data class PersistLayout(val layout: LayoutMode) : InputEffect
     data class RememberWord(val pinyin: String, val word: String) : InputEffect
+    data class RememberEmoji(val emoji: String) : InputEffect
 }
 
 data class Transition(
@@ -107,7 +108,7 @@ object KeyboardSession {
         is KeyboardAction.Letter -> onLetter(state, action.char, settings)
         is KeyboardAction.T9 -> onT9(state, action.digit, settings)
         is KeyboardAction.Symbol -> onDirectText(state, action.text)
-        is KeyboardAction.Emoji -> onDirectText(state, action.text)
+        is KeyboardAction.Emoji -> onEmoji(state, action.text)
         KeyboardAction.Backspace -> onBackspace(state, settings)
         is KeyboardAction.Shift -> onShift(state, action.atMillis.takeIf { it > 0 } ?: nowMillis)
         KeyboardAction.Space -> onSpace(state, settings)
@@ -193,6 +194,14 @@ object KeyboardSession {
     private fun onDirectText(state: KeyboardState, text: String): Transition {
         if (text.isEmpty()) return Transition(state)
         return Transition(state, listOf(InputEffect.Commit(text)))
+    }
+
+    private fun onEmoji(state: KeyboardState, emoji: String): Transition {
+        if (emoji.isEmpty()) return Transition(state)
+        return Transition(
+            state,
+            listOf(InputEffect.Commit(emoji), InputEffect.RememberEmoji(emoji)),
+        )
     }
 
     private fun onBackspace(state: KeyboardState, settings: KeyboardSettings): Transition {

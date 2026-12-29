@@ -31,7 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.keyboard.R
 import com.zenkit.keyboard.domain.CANDIDATE_PAGE_SIZE
+import com.zenkit.keyboard.domain.EmojiCatalog
+import com.zenkit.keyboard.domain.EmojiCategory
 import com.zenkit.keyboard.domain.InputLanguage
 import com.zenkit.keyboard.domain.KeyLongPress
 import com.zenkit.keyboard.domain.KeyboardAction
@@ -92,13 +97,6 @@ private val SYMBOL_ROWS = listOf(
     listOf("《", "》", "￥", "…", "—", "·", "/"),
 )
 
-private val EMOJI_ROWS = listOf(
-    listOf("😀", "😄", "😁", "😆", "😂", "😊", "😍", "🥰"),
-    listOf("😘", "😎", "🤔", "😅", "😭", "😡", "😴", "🤗"),
-    listOf("👍", "👎", "👌", "👏", "🙏", "💪", "❤️", "🎉"),
-    listOf("🔥", "✨", "🌹", "🍎", "☕", "🍺", "⚽", "🚗"),
-)
-
 private data class BoardKey(
     val page: KeyboardPage,
     val layout: LayoutMode,
@@ -110,6 +108,9 @@ fun KeyboardBoard(
     onAction: (KeyboardAction) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    recentEmojis: List<String> = emptyList(),
+    skinToneIndex: Int = 0,
+    onCycleSkinTone: () -> Unit = {},
 ) {
     val palette = LocalKeyboardPalette.current
     Box(
@@ -145,7 +146,12 @@ fun KeyboardBoard(
                         QwertyBoard(state = state, onAction = onAction)
                     }
                     KeyboardPage.SYMBOLS -> SymbolBoard(onAction = onAction)
-                    KeyboardPage.EMOJI -> EmojiBoard(onAction = onAction)
+                    KeyboardPage.EMOJI -> EmojiBoard(
+                        onAction = onAction,
+                        recentEmojis = recentEmojis,
+                        skinToneIndex = skinToneIndex,
+                        onCycleSkinTone = onCycleSkinTone,
+                    )
                 }
             }
         }
@@ -712,18 +718,111 @@ private fun SymbolBoard(onAction: (KeyboardAction) -> Unit) {
     }
 }
 
+private fun emojiCategoryLabel(category: EmojiCategory): Int = when (category) {
+    EmojiCategory.RECENT -> R.string.emoji_category_recent
+    EmojiCategory.SMILEYS -> R.string.emoji_category_smileys
+    EmojiCategory.GESTURES -> R.string.emoji_category_gestures
+    EmojiCategory.ANIMALS -> R.string.emoji_category_animals
+    EmojiCategory.FOOD -> R.string.emoji_category_food
+    EmojiCategory.ACTIVITIES -> R.string.emoji_category_activities
+    EmojiCategory.SYMBOLS -> R.string.emoji_category_symbols
+}
+
 @Composable
-private fun EmojiBoard(onAction: (KeyboardAction) -> Unit) {
+private fun EmojiBoard(
+    onAction: (KeyboardAction) -> Unit,
+    recentEmojis: List<String>,
+    skinToneIndex: Int,
+    onCycleSkinTone: () -> Unit,
+) {
+    val palette = LocalKeyboardPalette.current
+    var categoryName by rememberSaveable { mutableStateOf(EmojiCategory.SMILEYS.name) }
+    val category = EmojiCategory.entries.firstOrNull { it.name == categoryName } ?: EmojiCategory.SMILEYS
+    val tabs = remember {
+        listOf(
+            EmojiCategory.RECENT,
+            EmojiCategory.SMILEYS,
+            EmojiCategory.GESTURES,
+            EmojiCategory.ANIMALS,
+            EmojiCategory.FOOD,
+            EmojiCategory.ACTIVITIES,
+            EmojiCategory.SYMBOLS,
+        )
+    }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
-        for (row in EMOJI_ROWS) {
-            KeyRow(height = 42.dp) {
-                for (emoji in row) {
-                    KeyButton(
-                        label = emoji,
-                        modifier = Modifier.weight(1f).fillMaxHeight().padding(1.5.dp),
-                        fontSize = 22,
-                        onClick = { onAction(KeyboardAction.Emoji(emoji)) },
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(bottom = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { tab ->
+                val selected = tab == category
+                val interaction = remember { MutableInteractionSource() }
+                Text(
+                    text = stringResource(emojiCategoryLabel(tab)),
+                    color = if (selected) palette.onAccent else palette.text,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .pressBounce(interaction, pressedScale = 0.92f)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) palette.accent else palette.surfaceHigh)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = { categoryName = tab.name },
+                        )
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+            val toneInteraction = remember { MutableInteractionSource() }
+            Text(
+                text = stringResource(R.string.emoji_skin_tone) + " " + EmojiCatalog.withSkinTone("✋", skinToneIndex),
+                color = palette.accent,
+                fontSize = 12.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .pressBounce(toneInteraction, pressedScale = 0.92f)
+                    .clip(RoundedCornerShape(50))
+                    .background(palette.accentSoft)
+                    .clickable(
+                        interactionSource = toneInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onCycleSkinTone,
                     )
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        }
+        val items = EmojiCatalog.emojis(category, recentEmojis, skinToneIndex)
+        if (items.isEmpty()) {
+            Text(
+                text = stringResource(R.string.emoji_recent_empty),
+                color = palette.muted,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .padding(horizontal = 8.dp, vertical = 16.dp),
+            )
+        } else {
+            for (row in items.chunked(8)) {
+                KeyRow(height = 40.dp) {
+                    for (emoji in row) {
+                        KeyButton(
+                            label = emoji,
+                            modifier = Modifier.weight(1f).fillMaxHeight().padding(1.5.dp),
+                            fontSize = 21,
+                            onClick = { onAction(KeyboardAction.Emoji(emoji)) },
+                        )
+                    }
+                    repeat(8 - row.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }

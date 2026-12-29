@@ -62,6 +62,7 @@ class KeyboardImeService : InputMethodService(),
     private val container get() = (application as KeyboardApplication).container
     private val settingsRepository get() = container.settingsRepository
     private val userLexiconRepository get() = container.userLexiconRepository
+    private val emojiRepository get() = container.emojiRepository
 
     private var sessionState by mutableStateOf<KeyboardState?>(null)
     private var composeViewRef: ComposeView? = null
@@ -117,6 +118,8 @@ class KeyboardImeService : InputMethodService(),
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val settings by settingsRepository.settings.collectAsState()
+                val recentEmojis by emojiRepository.recent.collectAsState()
+                val emojiSkinTone by emojiRepository.skinTone.collectAsState()
                 val darkTheme = when (settings.themeMode) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
                     ThemeMode.LIGHT -> false
@@ -128,6 +131,9 @@ class KeyboardImeService : InputMethodService(),
                         state = state,
                         onAction = ::onAction,
                         onOpenSettings = ::openSettings,
+                        recentEmojis = recentEmojis,
+                        skinToneIndex = emojiSkinTone,
+                        onCycleSkinTone = { emojiRepository.cycleSkinTone() },
                     )
                 }
             }
@@ -228,6 +234,7 @@ class KeyboardImeService : InputMethodService(),
                 effect.word,
                 System.currentTimeMillis(),
             )
+            is InputEffect.RememberEmoji -> emojiRepository.record(effect.emoji)
         }
     }
 

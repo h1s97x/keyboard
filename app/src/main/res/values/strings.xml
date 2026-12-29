@@ -97,6 +97,15 @@
     <string name="keyboard_hint_symbols">数字与符号</string>
     <string name="keyboard_hint_emoji">常用表情</string>
     <string name="candidate_expand">更多</string>
+    <string name="emoji_category_recent">最近</string>
+    <string name="emoji_category_smileys">表情</string>
+    <string name="emoji_category_gestures">手势</string>
+    <string name="emoji_category_animals">动植物</string>
+    <string name="emoji_category_food">美食</string>
+    <string name="emoji_category_activities">活动</string>
+    <string name="emoji_category_symbols">符号</string>
+    <string name="emoji_skin_tone">肤色</string>
+    <string name="emoji_recent_empty">还没有最近使用的表情，点选任意表情后会记录在这里。</string>
     <string name="candidate_collapse">收起</string>
     <string name="key_shift">切换大小写</string>
     <string name="key_backspace">退格</string>

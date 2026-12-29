@@ -318,7 +318,10 @@ class KeyboardSessionTest {
         val emoji = KeyboardSession.dispatch(start(), KeyboardAction.OpenEmoji, settings, 1000L)
         assertEquals(KeyboardPage.EMOJI, emoji.state.page)
         val commit = KeyboardSession.dispatch(emoji.state, KeyboardAction.Emoji("😀"), settings, 1000L)
-        assertEquals(listOf<InputEffect>(InputEffect.Commit("😀")), commit.effects)
+        assertEquals(
+            listOf<InputEffect>(InputEffect.Commit("😀"), InputEffect.RememberEmoji("😀")),
+            commit.effects,
+        )
         val del = KeyboardSession.dispatch(commit.state, KeyboardAction.Backspace, settings, 1000L)
         assertEquals(listOf<InputEffect>(InputEffect.DeleteBackward), del.effects)
     }
