@@ -39,7 +39,7 @@
     <string name="theme_dark">深色</string>
     <string name="settings_section_keyboard">键盘</string>
     <string name="settings_layout_title">键盘布局</string>
-    <string name="settings_layout_desc">9 键仅支持中文拼音；在 9 键下切换到英文会自动回到 26 键。</string>
+    <string name="settings_layout_desc">9 键支持中文拼音与英文 T9 输入；在 9 键下切换到英文仍保持 9 键布局。</string>
     <string name="layout_qwerty">26 键</string>
     <string name="layout_nine_key">9 键</string>
     <string name="settings_section_feedback">输入反馈</string>
