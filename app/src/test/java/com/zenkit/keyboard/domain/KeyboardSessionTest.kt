@@ -102,28 +102,87 @@ class KeyboardSessionTest {
     }
 
     @Test
-    fun `english letters commit directly with shift handling`() {
+    fun `english letters build composing with shift handling`() {
         val switched = KeyboardSession.dispatch(start(), KeyboardAction.ToggleLanguage, settings, 1000L)
         assertEquals(InputLanguage.ENGLISH, switched.state.language)
+        assertEquals(LayoutMode.QWERTY, switched.state.layout)
 
         val lower = KeyboardSession.dispatch(switched.state, KeyboardAction.Letter('a'), settings, 1000L)
-        assertEquals(listOf<InputEffect>(InputEffect.Commit("a")), lower.effects)
+        assertEquals(listOf<InputEffect>(InputEffect.SetComposing("a")), lower.effects)
+        assertEquals("a", lower.state.composing)
+        assertEquals("a", lower.state.candidates.first().text)
 
         val once = KeyboardSession.dispatch(lower.state, KeyboardAction.Shift(2000L), settings, 2000L)
         assertEquals(ShiftState.ONCE, once.state.shift)
         val upper = KeyboardSession.dispatch(once.state, KeyboardAction.Letter('b'), settings, 2100L)
-        assertEquals(listOf<InputEffect>(InputEffect.Commit("B")), upper.effects)
+        assertEquals(listOf<InputEffect>(InputEffect.SetComposing("aB")), upper.effects)
+        assertEquals("aB", upper.state.composing)
         assertEquals(ShiftState.OFF, upper.state.shift)
 
+        val spaced = KeyboardSession.dispatch(upper.state, KeyboardAction.Space, settings, 2200L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("aB ")), spaced.effects)
+        assertEquals("", spaced.state.composing)
+
         // 快速双击 Shift -> 大写锁定
-        val firstTap = KeyboardSession.dispatch(upper.state, KeyboardAction.Shift(3000L), settings, 3000L)
+        val firstTap = KeyboardSession.dispatch(spaced.state, KeyboardAction.Shift(3000L), settings, 3000L)
         val secondTap = KeyboardSession.dispatch(firstTap.state, KeyboardAction.Shift(3200L), settings, 3200L)
         assertEquals(ShiftState.LOCKED, secondTap.state.shift)
         val lockedLetter = KeyboardSession.dispatch(secondTap.state, KeyboardAction.Letter('c'), settings, 3300L)
-        assertEquals(listOf<InputEffect>(InputEffect.Commit("C")), lockedLetter.effects)
+        assertEquals(listOf<InputEffect>(InputEffect.SetComposing("C")), lockedLetter.effects)
         assertEquals(ShiftState.LOCKED, lockedLetter.state.shift)
         val unlock = KeyboardSession.dispatch(lockedLetter.state, KeyboardAction.Shift(4000L), settings, 4000L)
         assertEquals(ShiftState.OFF, unlock.state.shift)
+    }
+
+    @Test
+    fun `english qwerty offers prefix suggestions and correction candidates`() {
+        val english = KeyboardSession.dispatch(start(), KeyboardAction.ToggleLanguage, settings, 1000L).state
+        val typedHel = type(english, "hel")
+        assertEquals("hel", typedHel.state.composing)
+        assertEquals("hel", typedHel.state.candidates.first().text)
+        assertTrue(typedHel.state.candidates.any { it.text == "hello" })
+        assertEquals("", typedHel.state.displayPinyin)
+
+        val typedTeh = type(english, "teh")
+        val theIndex = typedTeh.state.candidates.indexOfFirst { it.text == "the" }
+        assertTrue(theIndex > 0, "expected typo correction candidate, got ${typedTeh.state.candidates}")
+        val corrected = KeyboardSession.dispatch(
+            typedTeh.state,
+            KeyboardAction.SelectCandidate(theIndex),
+            settings,
+            1000L,
+        )
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("the")), corrected.effects)
+        assertEquals("", corrected.state.composing)
+    }
+
+    @Test
+    fun `english composing commits on space with trailing space and on enter with editor action`() {
+        val english = KeyboardSession.dispatch(start(), KeyboardAction.ToggleLanguage, settings, 1000L).state
+        val typed = type(english, "hel")
+        val spaced = KeyboardSession.dispatch(typed.state, KeyboardAction.Space, settings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("hel ")), spaced.effects)
+        assertEquals("", spaced.state.composing)
+
+        val entered = KeyboardSession.dispatch(typed.state, KeyboardAction.Enter, settings, 1000L)
+        assertEquals(
+            listOf<InputEffect>(InputEffect.Commit("hel"), InputEffect.EditorEnter),
+            entered.effects,
+        )
+        assertEquals("", entered.state.composing)
+
+        val back = KeyboardSession.dispatch(typed.state, KeyboardAction.Backspace, settings, 1000L)
+        assertEquals("he", back.state.composing)
+        assertEquals(listOf<InputEffect>(InputEffect.SetComposing("he")), back.effects)
+    }
+
+    @Test
+    fun `english uppercase suggestions keep capitalization`() {
+        val english = KeyboardSession.dispatch(start(), KeyboardAction.ToggleLanguage, settings, 1000L).state
+        val shifted = KeyboardSession.dispatch(english, KeyboardAction.Shift(1000L), settings, 1000L).state
+        var typed = type(shifted, "hel")
+        assertTrue(typed.state.candidates.any { it.text == "Hello" })
+        assertTrue(typed.state.candidates.none { it.text == "hello" })
     }
 
     @Test
@@ -215,7 +274,7 @@ class KeyboardSessionTest {
         assertTrue(back.state.candidates.isNotEmpty())
 
         val committed = KeyboardSession.dispatch(state, KeyboardAction.Space, nineSettings, 1000L)
-        assertEquals(listOf<InputEffect>(InputEffect.Commit("hello")), committed.effects)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("hello ")), committed.effects)
         assertEquals("", committed.state.composing)
         assertTrue(committed.state.candidates.isEmpty())
     }

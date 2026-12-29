@@ -141,10 +141,19 @@ object KeyboardSession {
             ShiftState.LOCKED -> letter.uppercaseChar().toString()
         }
         val nextShift = if (state.shift == ShiftState.ONCE) ShiftState.OFF else state.shift
-        return Transition(
-            state = state.copy(shift = nextShift, lastShiftTapMillis = null),
-            effects = listOf(InputEffect.Commit(text)),
+        if (state.layout == LayoutMode.NINE_KEY) {
+            // 9 键板面只发 T9 事件；保底直接上屏，避免丢字
+            return Transition(
+                state = state.copy(shift = nextShift, lastShiftTapMillis = null),
+                effects = listOf(InputEffect.Commit(text)),
+            )
+        }
+        val composing = state.composing + text
+        val next = recompute(
+            state.copy(composing = composing, shift = nextShift, lastShiftTapMillis = null),
+            settings,
         )
+        return next.copy(effects = listOf(InputEffect.SetComposing(composing)))
     }
 
     private fun onT9(
@@ -220,6 +229,18 @@ object KeyboardSession {
         if (state.page != KeyboardPage.LETTERS) {
             return Transition(state, listOf(InputEffect.Commit(" ")))
         }
+        if (state.language == InputLanguage.ENGLISH) {
+            if (state.composing.isEmpty()) {
+                return Transition(state, listOf(InputEffect.Commit(" ")))
+            }
+            val committed = if (settings.spaceBehavior == SpaceBehavior.COMMIT_RAW) {
+                composingText(state)
+            } else {
+                pendingCandidate(state)?.text ?: state.composing
+            }
+            // 英文上屏候选/原文后补一个空格，连续输入无需二次点空格
+            return Transition(clearedComposing(state), listOf(InputEffect.Commit("$committed ")))
+        }
         if (state.composing.isNotEmpty()) {
             val effects = if (settings.spaceBehavior == SpaceBehavior.COMMIT_RAW) {
                 listOf(InputEffect.Commit(composingText(state)))
@@ -237,6 +258,16 @@ object KeyboardSession {
     }
 
     private fun onEnter(state: KeyboardState, settings: KeyboardSettings): Transition {
+        if (state.page == KeyboardPage.LETTERS &&
+            state.language == InputLanguage.ENGLISH &&
+            state.composing.isNotEmpty()
+        ) {
+            val pending = pendingCandidate(state)?.text ?: state.composing
+            return Transition(
+                clearedComposing(state),
+                listOf(InputEffect.Commit(pending), InputEffect.EditorEnter),
+            )
+        }
         if (state.page == KeyboardPage.LETTERS && state.composing.isNotEmpty()) {
             val pending = pendingCandidate(state)
             val effects = ArrayList<InputEffect>()
@@ -325,9 +356,20 @@ object KeyboardSession {
         val useT9 = state.layout == LayoutMode.NINE_KEY
         if (state.language == InputLanguage.ENGLISH) {
             if (!useT9) {
+                val literal = state.composing
+                val suggestions = EnglishEngineHolder.engine.suggestions(
+                    raw = literal,
+                    limit = (settings.candidateCount - 1).coerceAtLeast(0),
+                )
+                val candidates = buildList {
+                    add(Candidate(text = literal, pinyin = ""))
+                    for (word in suggestions) {
+                        if (word != literal) add(Candidate(text = word, pinyin = ""))
+                    }
+                }.take(settings.candidateCount)
                 return Transition(
-                    state.copy(displayPinyin = state.composing, candidates = emptyList()),
-                    effects,
+                    state = state.copy(displayPinyin = "", candidates = candidates),
+                    effects = effects,
                 )
             }
             val words = EnglishEngineHolder.engine.t9Candidates(state.composing, settings.candidateCount)

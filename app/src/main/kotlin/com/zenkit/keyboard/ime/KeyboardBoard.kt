@@ -416,7 +416,10 @@ private fun QwertyBoard(
     val upper = english && state.shift != ShiftState.OFF
     fun label(char: Char): String = if (upper) char.uppercaseChar().toString() else char.lowercaseChar().toString()
     val flushThenType: (String) -> Unit = { text ->
-        if (state.composing.isNotEmpty()) onAction(KeyboardAction.Space)
+        if (state.composing.isNotEmpty()) {
+            // 英文标点先提交当前原文（不附加空格），再上屏标点
+            if (english) onAction(KeyboardAction.SelectCandidate(0)) else onAction(KeyboardAction.Space)
+        }
         onAction(KeyboardAction.Symbol(text))
     }
     val haptics = rememberKeyboardHaptics()
