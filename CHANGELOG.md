@@ -6,8 +6,19 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- 键盘按键气泡放大预览（key preview popup）：按下字母 / 符号 / 标点键帽时，在键帽上方以弹簧动画弹出放大字符气泡，松手即收起；物理键帽按压缩放改用统一弹簧与背景色过渡。
+- 通用 ColorOS 风格交互组件（`ui/components/KeyboardInteractions.kt`）：按压回弹 `pressBounce` / `PressableSurface`、列表错峰入场 `StaggerReveal`、统一卡片 `SurfaceCard`（22dp 圆角 + 1dp 发丝描边）、圆形图标按钮 `RoundIconButton`，以及轻量触感 `KeyboardHaptics`（轻点 `CLOCK_TICK` / 确认 `CONFIRM` / 长按 `LONG_PRESS`）。
+- 动效令牌 `KeyboardMotion`：统一 160 / 260 / 380ms 时长、标准与强调缓动曲线，以及按压 / 弹跳 / 收敛 / 键帽 / 气泡预览弹簧参数。
+- 冷启动窗口底色资源 `res/values/colors.xml` 与 `res/values-night/colors.xml`，通过主题 `android:windowBackground` 绑定，深浅色下避免启动白闪。
+
 ### Changed
 
+- 界面视觉升级为 ColorOS 风格：浅色底 `#E3E4E6`、深色底 `#1E1E20`，白色 / 深灰卡片与强调橙 `#FE8B28`（深色 `#FF9A45`）配色层次；去阴影改用 tonal 底色 + 发丝描边，圆角卡片 22dp、胶囊 999、分段 14dp、键帽 10dp。
+- 主页：标题与设置图标按钮、状态卡、步骤卡、试用卡、隐私卡错峰上浮入场；状态胶囊颜色渐变与设置圆按钮按压回弹；试用输入框聚焦时描边渐变为强调橙；清空与操作按钮统一为可按压胶囊。
+- 设置页：返回按钮改为圆角图标按钮；主题 / 布局 / 候选数量分段选项选中渐变为强调橙并带按压缩放与选中触感；开关使用统一配色并在切换时触感确认；主页与设置页之间增加推入淡入的页面转场。
+- 键盘：候选栏首选候选 accentSoft 胶囊高亮、候选与设置 / Emoji 图标按钮添加按压回弹；26 键 / 9 键 / 符号 / Emoji 页面切换使用淡入淡出过渡；补充空格、Shift、退格、回车、返回及符号 / 表情切换键的无障碍 `contentDescription` 与 `Role.Button` 语义。
 - 启动图标接入 ZenKit v2 图标包 `keyboard` 正式资产（石板蓝 #5D6B84，圆角键盘机身 + 三行镂空按键与空格键）：432×432 自适应前景 / 背景 PNG（`mipmap-xxxhdpi`）、五档密度 `ic_launcher.png` / `ic_launcher_round.png` 兜底与 `mipmap-anydpi-v26` 自适应配置，移除原有占位矢量 drawable；图标包未提供 monochrome 单色层，未接入 API 33+ 主题图标。
 
 ### Fixed
