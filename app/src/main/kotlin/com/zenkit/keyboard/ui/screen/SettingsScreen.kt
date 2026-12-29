@@ -1,7 +1,10 @@
 package com.zenkit.keyboard.ui.screen
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,23 +22,36 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zenkit.common.designsystem.ZenKitShapes
 import com.zenkit.keyboard.BuildConfig
 import com.zenkit.keyboard.R
 import com.zenkit.keyboard.domain.KeyboardSettings
 import com.zenkit.keyboard.domain.LayoutMode
 import com.zenkit.keyboard.domain.ThemeMode
 import com.zenkit.keyboard.ui.components.BackGlyph
+import com.zenkit.keyboard.ui.components.RoundIconButton
+import com.zenkit.keyboard.ui.components.StaggerReveal
+import com.zenkit.keyboard.ui.components.SurfaceCard
+import com.zenkit.keyboard.ui.components.rememberKeyboardHaptics
+import com.zenkit.keyboard.ui.theme.KeyboardMotion
+import com.zenkit.keyboard.ui.theme.KeyboardShapes
 import com.zenkit.keyboard.ui.theme.LocalKeyboardPalette
 
 private val CANDIDATE_COUNTS = listOf(3, 5, 7, 9)
@@ -65,129 +81,137 @@ fun SettingsScreen(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.surface)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
+            StaggerReveal(index = 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BackGlyph(color = palette.text, size = 20.dp)
+                    RoundIconButton(
+                        contentDescription = stringResource(R.string.action_back),
+                        onClick = onBack,
+                        size = 40.dp,
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        BackGlyph(color = palette.text, size = 20.dp)
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        color = palette.text,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
                 }
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    color = palette.text,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
             }
 
-            SectionCard(title = stringResource(R.string.settings_section_appearance)) {
-                SettingTitle(
-                    title = stringResource(R.string.settings_theme_title),
-                    description = stringResource(R.string.settings_theme_desc),
-                )
-                val themeModes = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
-                SegmentedOptions(
-                    options = themeModes.map { mode ->
-                        stringResource(
-                            when (mode) {
-                                ThemeMode.SYSTEM -> R.string.theme_system
-                                ThemeMode.LIGHT -> R.string.theme_light
-                                ThemeMode.DARK -> R.string.theme_dark
-                            },
-                        ) to (settings.themeMode == mode)
-                    },
-                    onSelect = { index -> onThemeChange(themeModes[index]) },
-                )
+            StaggerReveal(index = 1) {
+                SectionCard(title = stringResource(R.string.settings_section_appearance)) {
+                    SettingTitle(
+                        title = stringResource(R.string.settings_theme_title),
+                        description = stringResource(R.string.settings_theme_desc),
+                    )
+                    val themeModes = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
+                    SegmentedOptions(
+                        options = themeModes.map { mode ->
+                            stringResource(
+                                when (mode) {
+                                    ThemeMode.SYSTEM -> R.string.theme_system
+                                    ThemeMode.LIGHT -> R.string.theme_light
+                                    ThemeMode.DARK -> R.string.theme_dark
+                                },
+                            ) to (settings.themeMode == mode)
+                        },
+                        onSelect = { index -> onThemeChange(themeModes[index]) },
+                    )
+                }
             }
 
-            SectionCard(title = stringResource(R.string.settings_section_keyboard)) {
-                SettingTitle(
-                    title = stringResource(R.string.settings_layout_title),
-                    description = stringResource(R.string.settings_layout_desc),
-                )
-                val layouts = listOf(LayoutMode.QWERTY, LayoutMode.NINE_KEY)
-                SegmentedOptions(
-                    options = layouts.map { layout ->
-                        stringResource(
-                            if (layout == LayoutMode.QWERTY) R.string.layout_qwerty else R.string.layout_nine_key,
-                        ) to (settings.layoutMode == layout)
-                    },
-                    onSelect = { index -> onLayoutChange(layouts[index]) },
-                )
+            StaggerReveal(index = 2) {
+                SectionCard(title = stringResource(R.string.settings_section_keyboard)) {
+                    SettingTitle(
+                        title = stringResource(R.string.settings_layout_title),
+                        description = stringResource(R.string.settings_layout_desc),
+                    )
+                    val layouts = listOf(LayoutMode.QWERTY, LayoutMode.NINE_KEY)
+                    SegmentedOptions(
+                        options = layouts.map { layout ->
+                            stringResource(
+                                if (layout == LayoutMode.QWERTY) R.string.layout_qwerty else R.string.layout_nine_key,
+                            ) to (settings.layoutMode == layout)
+                        },
+                        onSelect = { index -> onLayoutChange(layouts[index]) },
+                    )
+                }
             }
 
-            SectionCard(title = stringResource(R.string.settings_section_feedback)) {
-                SwitchRow(
-                    title = stringResource(R.string.settings_vibrate_title),
-                    description = stringResource(R.string.settings_vibrate_desc),
-                    checked = settings.vibrateOnKey,
-                    onCheckedChange = onVibrateChange,
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .size(1.dp)
-                        .background(palette.divider),
-                )
-                SwitchRow(
-                    title = stringResource(R.string.settings_sound_title),
-                    description = stringResource(R.string.settings_sound_desc),
-                    checked = settings.soundOnKey,
-                    onCheckedChange = onSoundChange,
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .size(1.dp)
-                        .background(palette.divider),
-                )
-                SettingTitle(
-                    title = stringResource(R.string.settings_candidates_title),
-                    description = stringResource(R.string.settings_candidates_desc),
-                )
-                SegmentedOptions(
-                    options = CANDIDATE_COUNTS.map { count ->
-                        stringResource(R.string.candidate_count_option, count) to (settings.candidateCount == count)
-                    },
-                    onSelect = { index -> onCandidateCountChange(CANDIDATE_COUNTS[index]) },
-                )
+            StaggerReveal(index = 3) {
+                SectionCard(title = stringResource(R.string.settings_section_feedback)) {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_vibrate_title),
+                        description = stringResource(R.string.settings_vibrate_desc),
+                        checked = settings.vibrateOnKey,
+                        onCheckedChange = onVibrateChange,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .size(1.dp)
+                            .background(palette.divider),
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.settings_sound_title),
+                        description = stringResource(R.string.settings_sound_desc),
+                        checked = settings.soundOnKey,
+                        onCheckedChange = onSoundChange,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .size(1.dp)
+                            .background(palette.divider),
+                    )
+                    SettingTitle(
+                        title = stringResource(R.string.settings_candidates_title),
+                        description = stringResource(R.string.settings_candidates_desc),
+                    )
+                    SegmentedOptions(
+                        options = CANDIDATE_COUNTS.map { count ->
+                            stringResource(R.string.candidate_count_option, count) to (settings.candidateCount == count)
+                        },
+                        onSelect = { index -> onCandidateCountChange(CANDIDATE_COUNTS[index]) },
+                    )
+                }
             }
 
-            SectionCard(title = stringResource(R.string.settings_section_about)) {
-                InfoRow(
-                    label = stringResource(R.string.settings_about_name),
-                    value = stringResource(R.string.app_name),
-                )
-                InfoRow(
-                    label = stringResource(R.string.settings_about_version),
-                    value = BuildConfig.VERSION_NAME,
-                )
-                InfoRow(
-                    label = stringResource(R.string.settings_about_storage),
-                    value = stringResource(R.string.settings_about_storage_value),
-                )
-                Text(
-                    text = stringResource(R.string.settings_privacy_title),
-                    color = palette.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Text(
-                    text = stringResource(R.string.settings_privacy_body),
-                    color = palette.muted,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
+            StaggerReveal(index = 4) {
+                SectionCard(title = stringResource(R.string.settings_section_about)) {
+                    InfoRow(
+                        label = stringResource(R.string.settings_about_name),
+                        value = stringResource(R.string.app_name),
+                    )
+                    InfoRow(
+                        label = stringResource(R.string.settings_about_version),
+                        value = BuildConfig.VERSION_NAME,
+                    )
+                    InfoRow(
+                        label = stringResource(R.string.settings_about_storage),
+                        value = stringResource(R.string.settings_about_storage_value),
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_privacy_title),
+                        color = palette.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_privacy_body),
+                        color = palette.muted,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
             }
         }
     }
@@ -199,14 +223,7 @@ private fun SectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ZenKitShapes.Card)
-            .background(palette.surface)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    SurfaceCard(spacing = 12.dp) {
         Text(
             text = title,
             color = palette.accent,
@@ -245,29 +262,62 @@ private fun SegmentedOptions(
     onSelect: (Int) -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
+    val haptics = rememberKeyboardHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.keyboardBackground)
+            .clip(KeyboardShapes.Segment)
+            .background(palette.surfaceAlt)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         options.forEachIndexed { index, (label, selected) ->
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val background by animateColorAsState(
+                targetValue = if (selected) palette.accent else Color.Transparent,
+                animationSpec = KeyboardMotion.mediumTween(),
+                label = "segmentBackground",
+            )
+            val content by animateColorAsState(
+                targetValue = if (selected) palette.onAccent else palette.text,
+                animationSpec = KeyboardMotion.mediumTween(),
+                label = "segmentContent",
+            )
+            val scale by animateFloatAsState(
+                targetValue = if (pressed) 0.94f else 1f,
+                animationSpec = KeyboardMotion.PressSpring,
+                label = "segmentScale",
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) palette.accent else Color.Transparent)
-                    .clickable { onSelect(index) }
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(background)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = ripple(color = if (selected) palette.onAccent.copy(alpha = 0.18f) else palette.accent.copy(alpha = 0.2f)),
+                        role = Role.Tab,
+                        onClick = {
+                            if (!selected) {
+                                haptics.confirm()
+                                onSelect(index)
+                            }
+                        },
+                    )
+                    .semantics { this.selected = selected }
                     .padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    color = if (selected) palette.onAccent else palette.text,
+                    color = content,
                     fontSize = 14.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                 )
             }
@@ -283,6 +333,7 @@ private fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
+    val haptics = rememberKeyboardHaptics()
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -306,14 +357,17 @@ private fun SwitchRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = {
+                haptics.confirm()
+                onCheckedChange(it)
+            },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = palette.accent,
                 checkedBorderColor = palette.accent,
                 uncheckedThumbColor = palette.muted,
-                uncheckedTrackColor = palette.keyboardBackground,
-                uncheckedBorderColor = palette.divider,
+                uncheckedTrackColor = palette.surfaceHigh,
+                uncheckedBorderColor = palette.hairline,
             ),
         )
     }

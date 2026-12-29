@@ -5,12 +5,14 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -38,13 +39,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zenkit.common.designsystem.ZenKitShapes
 import com.zenkit.keyboard.R
+import com.zenkit.keyboard.ui.components.PressableSurface
+import com.zenkit.keyboard.ui.components.RoundIconButton
 import com.zenkit.keyboard.ui.components.SettingsGlyph
+import com.zenkit.keyboard.ui.components.StaggerReveal
+import com.zenkit.keyboard.ui.components.SurfaceCard
+import com.zenkit.keyboard.ui.theme.KeyboardMotion
+import com.zenkit.keyboard.ui.theme.KeyboardShapes
 import com.zenkit.keyboard.ui.theme.LocalKeyboardPalette
 
 const val ZENKIT_IME_ID = "com.zenkit.keyboard/.ime.KeyboardImeService"
@@ -105,34 +115,46 @@ fun HomeScreen(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            HeaderRow(onOpenSettings = onOpenSettings)
-            StatusCard(
-                status = status,
-                onEnable = {
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                    }
-                },
-                onSetDefault = {
-                    val imm = context.getSystemService(InputMethodManager::class.java)
-                    imm?.showInputMethodPicker()
-                },
-            )
-            StepsCard()
-            TryCard(
-                text = text,
-                onTextChange = { text = it },
-                onClear = { text = "" },
-            )
-            PrivacyCard()
-            Text(
-                text = stringResource(R.string.home_footer),
-                color = palette.muted,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-            )
+            StaggerReveal(index = 0) {
+                HeaderRow(onOpenSettings = onOpenSettings)
+            }
+            StaggerReveal(index = 1) {
+                StatusCard(
+                    status = status,
+                    onEnable = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                        }
+                    },
+                    onSetDefault = {
+                        val imm = context.getSystemService(InputMethodManager::class.java)
+                        imm?.showInputMethodPicker()
+                    },
+                )
+            }
+            StaggerReveal(index = 2) {
+                StepsCard()
+            }
+            StaggerReveal(index = 3) {
+                TryCard(
+                    text = text,
+                    onTextChange = { text = it },
+                    onClear = { text = "" },
+                )
+            }
+            StaggerReveal(index = 4) {
+                PrivacyCard()
+            }
+            StaggerReveal(index = 5) {
+                Text(
+                    text = stringResource(R.string.home_footer),
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                )
+            }
         }
     }
 }
@@ -148,7 +170,7 @@ private fun HeaderRow(onOpenSettings: () -> Unit) {
             Text(
                 text = stringResource(R.string.home_title),
                 color = palette.text,
-                fontSize = 26.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
@@ -158,13 +180,9 @@ private fun HeaderRow(onOpenSettings: () -> Unit) {
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(palette.surface)
-                .clickable(onClick = onOpenSettings),
-            contentAlignment = Alignment.Center,
+        RoundIconButton(
+            contentDescription = stringResource(R.string.action_settings),
+            onClick = onOpenSettings,
         ) {
             SettingsGlyph(color = palette.text, size = 20.dp)
         }
@@ -178,14 +196,16 @@ private fun StatusCard(
     onSetDefault: () -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
-    HomeCard {
+    SurfaceCard {
         Text(
             text = stringResource(R.string.home_status_title),
             color = palette.muted,
             fontSize = 12.sp,
         )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite },
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -236,10 +256,25 @@ private fun StatusPill(
     active: Boolean,
 ) {
     val palette = LocalKeyboardPalette.current
+    val container by animateColorAsState(
+        targetValue = if (active) palette.accentSoft else palette.surfaceAlt,
+        animationSpec = KeyboardMotion.mediumTween(),
+        label = "statusPillContainer",
+    )
+    val content by animateColorAsState(
+        targetValue = if (active) palette.onAccentSoft else palette.muted,
+        animationSpec = KeyboardMotion.mediumTween(),
+        label = "statusPillContent",
+    )
+    val dot by animateColorAsState(
+        targetValue = if (active) palette.accent else palette.muted,
+        animationSpec = KeyboardMotion.mediumTween(),
+        label = "statusPillDot",
+    )
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(palette.keyboardBackground)
+            .clip(KeyboardShapes.Pill)
+            .background(container)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -247,11 +282,11 @@ private fun StatusPill(
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(if (active) palette.accent else palette.muted),
+                .background(dot),
         )
         Text(
             text = label,
-            color = palette.text,
+            color = content,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(start = 6.dp),
@@ -269,28 +304,36 @@ private fun ActionPill(
 ) {
     val palette = LocalKeyboardPalette.current
     val background = when {
-        !enabled -> palette.divider
+        !enabled -> palette.surfaceAlt
         primary -> palette.accent
-        else -> palette.keyboardBackground
+        else -> palette.surfaceAlt
+    }
+    val pressed = when {
+        primary -> palette.accentPressed
+        else -> palette.surfaceHigh
     }
     val foreground = when {
         !enabled -> palette.muted
         primary -> palette.onAccent
         else -> palette.text
     }
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(background)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        contentAlignment = Alignment.Center,
+    PressableSurface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = KeyboardShapes.Pill,
+        color = background,
+        pressedColor = pressed,
+        pressedScale = 0.95f,
+        enabled = enabled,
+        role = Role.Button,
+        rippleColor = if (primary) palette.onAccent.copy(alpha = 0.18f) else palette.accent.copy(alpha = 0.2f),
     ) {
         Text(
             text = text,
             color = foreground,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
         )
     }
 }
@@ -303,7 +346,7 @@ private fun StepsCard() {
         stringResource(R.string.home_step_2),
         stringResource(R.string.home_step_3),
     )
-    HomeCard {
+    SurfaceCard {
         Text(
             text = stringResource(R.string.home_steps_title),
             color = palette.text,
@@ -316,12 +359,12 @@ private fun StepsCard() {
                     modifier = Modifier
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(palette.accent),
+                        .background(palette.accentSoft),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = (index + 1).toString(),
-                        color = palette.onAccent,
+                        color = palette.onAccentSoft,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -345,7 +388,19 @@ private fun TryCard(
     onClear: () -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
-    HomeCard {
+    val fieldInteraction = remember { MutableInteractionSource() }
+    val focused by fieldInteraction.collectIsFocusedAsState()
+    val fieldBackground by animateColorAsState(
+        targetValue = if (focused) palette.surface else palette.surfaceAlt,
+        animationSpec = KeyboardMotion.mediumTween(),
+        label = "tryFieldBackground",
+    )
+    val fieldBorder by animateColorAsState(
+        targetValue = if (focused) palette.accent else palette.hairline,
+        animationSpec = KeyboardMotion.mediumTween(),
+        label = "tryFieldBorder",
+    )
+    SurfaceCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -357,27 +412,36 @@ private fun TryCard(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = stringResource(R.string.home_try_clear),
-                color = if (text.isEmpty()) palette.muted else palette.accent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = text.isNotEmpty(), onClick = onClear)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+            PressableSurface(
+                onClick = onClear,
+                shape = KeyboardShapes.Pill,
+                color = if (text.isEmpty()) palette.surfaceAlt else palette.accentSoft,
+                pressedColor = palette.surfaceHigh,
+                pressedScale = 0.92f,
+                enabled = text.isNotEmpty(),
+                role = Role.Button,
+            ) {
+                Text(
+                    text = stringResource(R.string.home_try_clear),
+                    color = if (text.isEmpty()) palette.muted else palette.onAccentSoft,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(palette.keyboardBackground)
+                .clip(KeyboardShapes.Field)
+                .background(fieldBackground)
+                .border(1.dp, fieldBorder, KeyboardShapes.Field)
                 .padding(12.dp),
         ) {
             BasicTextField(
                 value = text,
                 onValueChange = onTextChange,
+                interactionSource = fieldInteraction,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
                 textStyle = TextStyle(
                     color = palette.text,
@@ -411,7 +475,7 @@ private fun TryCard(
 @Composable
 private fun PrivacyCard() {
     val palette = LocalKeyboardPalette.current
-    HomeCard {
+    SurfaceCard {
         Text(
             text = stringResource(R.string.home_privacy_title),
             color = palette.text,
@@ -425,21 +489,4 @@ private fun PrivacyCard() {
             lineHeight = 19.sp,
         )
     }
-}
-
-@Composable
-private fun HomeCard(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val palette = LocalKeyboardPalette.current
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(ZenKitShapes.Card)
-            .background(palette.surface)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        content = content,
-    )
 }
