@@ -1,6 +1,7 @@
 package com.zenkit.keyboard
 
 import android.content.Context
+import com.zenkit.keyboard.data.ClipboardHistoryRepository
 import com.zenkit.keyboard.data.EmojiRepository
 import com.zenkit.keyboard.data.KeyboardSettingsRepository
 import com.zenkit.keyboard.data.SharedPreferencesStore
@@ -11,6 +12,7 @@ class AppContainer(context: Context) {
     val settingsRepository: KeyboardSettingsRepository = KeyboardSettingsRepository(store)
     val userLexiconRepository: UserLexiconRepository = UserLexiconRepository(store)
     val emojiRepository: EmojiRepository = EmojiRepository(store)
+    val clipboardHistoryRepository: ClipboardHistoryRepository = ClipboardHistoryRepository(store)
 
     private companion object {
         const val PREFS_NAME = "keyboard_prefs"

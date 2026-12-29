@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.keyboard.R
 import com.zenkit.keyboard.domain.CANDIDATE_PAGE_SIZE
+import com.zenkit.keyboard.domain.ClipboardEntry
 import com.zenkit.keyboard.domain.EmojiCatalog
 import com.zenkit.keyboard.domain.EmojiCategory
 import com.zenkit.keyboard.domain.InputLanguage
@@ -62,6 +64,7 @@ import com.zenkit.keyboard.domain.LayoutMode
 import com.zenkit.keyboard.domain.ShiftState
 import com.zenkit.keyboard.ui.components.BackGlyph
 import com.zenkit.keyboard.ui.components.BackspaceGlyph
+import com.zenkit.keyboard.ui.components.ClipboardGlyph
 import com.zenkit.keyboard.ui.components.EmojiGlyph
 import com.zenkit.keyboard.ui.components.EnterGlyph
 import com.zenkit.keyboard.ui.components.KeyButton
@@ -111,6 +114,9 @@ fun KeyboardBoard(
     recentEmojis: List<String> = emptyList(),
     skinToneIndex: Int = 0,
     onCycleSkinTone: () -> Unit = {},
+    clipboardEntries: List<ClipboardEntry> = emptyList(),
+    onDeleteClipboardEntry: (Int) -> Unit = {},
+    onClearClipboard: () -> Unit = {},
 ) {
     val palette = LocalKeyboardPalette.current
     Box(
@@ -151,6 +157,12 @@ fun KeyboardBoard(
                         recentEmojis = recentEmojis,
                         skinToneIndex = skinToneIndex,
                         onCycleSkinTone = onCycleSkinTone,
+                    )
+                    KeyboardPage.CLIPBOARD -> ClipboardBoard(
+                        onAction = onAction,
+                        entries = clipboardEntries,
+                        onDeleteEntry = onDeleteClipboardEntry,
+                        onClear = onClearClipboard,
                     )
                 }
             }
@@ -310,6 +322,12 @@ private fun CandidateBar(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         )
         IconTap(
+            contentDescription = stringResource(R.string.key_clipboard),
+            onClick = { onAction(KeyboardAction.OpenClipboard) },
+        ) {
+            ClipboardGlyph(color = palette.text, size = 20.dp)
+        }
+        IconTap(
             contentDescription = stringResource(R.string.key_emoji),
             onClick = { onAction(KeyboardAction.OpenEmoji) },
         ) {
@@ -401,6 +419,7 @@ private fun HintBar(
 private fun hintText(state: KeyboardState): String = when (state.page) {
     KeyboardPage.SYMBOLS -> stringResource(R.string.keyboard_hint_symbols)
     KeyboardPage.EMOJI -> stringResource(R.string.keyboard_hint_emoji)
+    KeyboardPage.CLIPBOARD -> stringResource(R.string.keyboard_hint_clipboard)
     KeyboardPage.LETTERS -> when {
         state.language == InputLanguage.ENGLISH && state.layout == LayoutMode.NINE_KEY ->
             stringResource(R.string.keyboard_hint_english_nine)
@@ -832,6 +851,123 @@ private fun EmojiBoard(
             secondaryAction = KeyboardAction.OpenSymbols,
             onAction = onAction,
         )
+    }
+}
+
+@Composable
+private fun ClipboardBoard(
+    onAction: (KeyboardAction) -> Unit,
+    entries: List<ClipboardEntry>,
+    onDeleteEntry: (Int) -> Unit,
+    onClear: () -> Unit,
+) {
+    val palette = LocalKeyboardPalette.current
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.clipboard_title),
+                color = palette.text,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            if (entries.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.clipboard_clear),
+                    color = palette.accent,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClick = onClear)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        if (entries.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(160.dp).padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.clipboard_empty),
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                entries.forEachIndexed { index, entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.surfaceHigh)
+                            .clickable(role = Role.Button) {
+                                onAction(KeyboardAction.PasteClipboard(entry.text))
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = entry.text.replace('\n', ' '),
+                            color = palette.text,
+                            fontSize = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = stringResource(R.string.clipboard_delete),
+                            color = palette.muted,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button) { onDeleteEntry(index) }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+        KeyRow(height = 46.dp) {
+            KeySurface(
+                modifier = Modifier.weight(1.3f).fillMaxHeight().padding(2.5.dp),
+                style = KeyButtonStyle.SPECIAL,
+                onClick = { onAction(KeyboardAction.BackToLetters) },
+                contentDescription = stringResource(R.string.key_back_letters),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BackGlyph(color = palette.text, size = 16.dp)
+                    Text(
+                        text = stringResource(R.string.key_back_letters),
+                        color = palette.text,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 2.dp),
+                    )
+                }
+            }
+            SpaceKey(
+                modifier = Modifier.weight(3f).fillMaxHeight().padding(2.5.dp),
+                onClick = { onAction(KeyboardAction.Space) },
+            )
+            KeySurface(
+                modifier = Modifier.weight(1.1f).fillMaxHeight().padding(2.5.dp),
+                style = KeyButtonStyle.SPECIAL,
+                onClick = { onAction(KeyboardAction.Backspace) },
+                contentDescription = stringResource(R.string.key_backspace),
+            ) {
+                BackspaceGlyph(color = palette.text, size = 22.dp)
+            }
+        }
     }
 }
 

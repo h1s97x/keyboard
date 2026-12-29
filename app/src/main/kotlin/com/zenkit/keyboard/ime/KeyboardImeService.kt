@@ -1,5 +1,6 @@
 package com.zenkit.keyboard.ime
 
+import android.content.ClipboardManager
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
@@ -63,6 +64,11 @@ class KeyboardImeService : InputMethodService(),
     private val settingsRepository get() = container.settingsRepository
     private val userLexiconRepository get() = container.userLexiconRepository
     private val emojiRepository get() = container.emojiRepository
+    private val clipboardHistoryRepository get() = container.clipboardHistoryRepository
+    private val clipboardManager: ClipboardManager? by lazy {
+        getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+    }
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { captureClipboard() }
 
     private var sessionState by mutableStateOf<KeyboardState?>(null)
     private var composeViewRef: ComposeView? = null
@@ -81,6 +87,8 @@ class KeyboardImeService : InputMethodService(),
     override fun onCreate() {
         savedStateRegistryController.performRestore(null)
         super.onCreate()
+        clipboardManager?.addPrimaryClipChangedListener(clipboardListener)
+        captureClipboard()
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
         serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope ->
             scope.launch {
@@ -120,6 +128,7 @@ class KeyboardImeService : InputMethodService(),
                 val settings by settingsRepository.settings.collectAsState()
                 val recentEmojis by emojiRepository.recent.collectAsState()
                 val emojiSkinTone by emojiRepository.skinTone.collectAsState()
+                val clipboardEntries by clipboardHistoryRepository.entries.collectAsState()
                 val darkTheme = when (settings.themeMode) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
                     ThemeMode.LIGHT -> false
@@ -134,6 +143,9 @@ class KeyboardImeService : InputMethodService(),
                         recentEmojis = recentEmojis,
                         skinToneIndex = emojiSkinTone,
                         onCycleSkinTone = { emojiRepository.cycleSkinTone() },
+                        clipboardEntries = clipboardEntries,
+                        onDeleteClipboardEntry = { clipboardHistoryRepository.removeAt(it) },
+                        onClearClipboard = { clipboardHistoryRepository.clear() },
                     )
                 }
             }
@@ -149,6 +161,7 @@ class KeyboardImeService : InputMethodService(),
             settingsRepository.settings.value,
             userLexiconRepository.words.value,
         )
+        captureClipboard()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -186,6 +199,7 @@ class KeyboardImeService : InputMethodService(),
     }
 
     override fun onDestroy() {
+        clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
         serviceScope?.cancel()
         serviceScope = null
         composeViewRef = null
@@ -198,6 +212,7 @@ class KeyboardImeService : InputMethodService(),
     }
 
     private fun onAction(action: KeyboardAction) {
+        if (action == KeyboardAction.OpenClipboard) captureClipboard()
         val settings = settingsRepository.settings.value
         performFeedback(
             vibrate = settings.vibrateOnKey,
@@ -309,6 +324,17 @@ class KeyboardImeService : InputMethodService(),
         if (!started) {
             // 部分设备 ToneGenerator 不可用时退回系统点击音
             (composeViewRef ?: window?.window?.decorView)?.playSoundEffect(android.view.SoundEffectConstants.CLICK)
+        }
+    }
+
+    private fun captureClipboard() {
+        val manager = clipboardManager ?: return
+        runCatching {
+            val clip = manager.primaryClip ?: return@runCatching
+            if (clip.itemCount <= 0) return@runCatching
+            val text = clip.getItemAt(0).text?.toString() ?: return@runCatching
+            if (text.isBlank()) return@runCatching
+            clipboardHistoryRepository.record(text, System.currentTimeMillis())
         }
     }
 

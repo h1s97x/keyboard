@@ -483,4 +483,24 @@ class KeyboardSessionTest {
         val state = KeyboardSession.initial(settings, words)
         assertEquals(words, state.userWords)
     }
+
+    @Test
+    fun `opening clipboard commits pending candidate and shows clipboard page`() {
+        val typed = type(start(), "ni")
+        val opened = KeyboardSession.dispatch(typed.state, KeyboardAction.OpenClipboard, settings, 1000L)
+        assertEquals(KeyboardPage.CLIPBOARD, opened.state.page)
+        assertEquals("", opened.state.composing)
+        assertTrue(InputEffect.Commit("你") in opened.effects)
+    }
+
+    @Test
+    fun `pasting clipboard entry commits text and returns to letters`() {
+        val opened = KeyboardSession.dispatch(start(), KeyboardAction.OpenClipboard, settings, 1000L)
+        val pasted = KeyboardSession.dispatch(opened.state, KeyboardAction.PasteClipboard("复制的文本"), settings, 1000L)
+        assertEquals(KeyboardPage.LETTERS, pasted.state.page)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("复制的文本")), pasted.effects)
+        val ignored = KeyboardSession.dispatch(opened.state, KeyboardAction.PasteClipboard(""), settings, 1000L)
+        assertEquals(KeyboardPage.CLIPBOARD, ignored.state.page)
+        assertTrue(ignored.effects.isEmpty())
+    }
 }

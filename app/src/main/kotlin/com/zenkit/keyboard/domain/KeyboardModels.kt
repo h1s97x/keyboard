@@ -6,7 +6,7 @@ enum class LayoutMode { QWERTY, NINE_KEY }
 
 enum class InputLanguage { CHINESE, ENGLISH }
 
-enum class KeyboardPage { LETTERS, SYMBOLS, EMOJI }
+enum class KeyboardPage { LETTERS, SYMBOLS, EMOJI, CLIPBOARD }
 
 enum class ShiftState { OFF, ONCE, LOCKED }
 

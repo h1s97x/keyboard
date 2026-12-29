@@ -27,6 +27,8 @@ sealed interface KeyboardAction {
     data object ToggleLayout : KeyboardAction
     data object OpenSymbols : KeyboardAction
     data object OpenEmoji : KeyboardAction
+    data object OpenClipboard : KeyboardAction
+    data class PasteClipboard(val text: String) : KeyboardAction
     data object BackToLetters : KeyboardAction
     data object ToggleCandidateExpand : KeyboardAction
     data class SelectCandidate(val index: Int) : KeyboardAction
@@ -117,6 +119,8 @@ object KeyboardSession {
         KeyboardAction.ToggleLayout -> onToggleLayout(state, settings)
         KeyboardAction.OpenSymbols -> onOpenPage(state, KeyboardPage.SYMBOLS)
         KeyboardAction.OpenEmoji -> onOpenPage(state, KeyboardPage.EMOJI)
+        KeyboardAction.OpenClipboard -> onOpenPage(state, KeyboardPage.CLIPBOARD)
+        is KeyboardAction.PasteClipboard -> onPasteClipboard(state, action.text)
         KeyboardAction.BackToLetters -> Transition(state.copy(page = KeyboardPage.LETTERS))
         KeyboardAction.ToggleCandidateExpand -> onToggleCandidateExpand(state, settings)
         is KeyboardAction.SelectCandidate -> onSelectCandidate(state, action.index)
@@ -321,6 +325,14 @@ object KeyboardSession {
         return Transition(
             state = clearedComposing(state),
             effects = buildList<InputEffect> { appendRemember(this, candidate) },
+        )
+    }
+
+    private fun onPasteClipboard(state: KeyboardState, text: String): Transition {
+        if (text.isEmpty()) return Transition(state)
+        return Transition(
+            state = clearedComposing(state).copy(page = KeyboardPage.LETTERS),
+            effects = listOf(InputEffect.Commit(text)),
         )
     }
 

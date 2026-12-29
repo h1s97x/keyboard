@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -152,6 +153,37 @@ fun EmojiGlyph(
             size = Size(w * 0.46f, h * 0.42f),
             style = Stroke(width = w * 0.075f, cap = StrokeCap.Round),
         )
+    }
+}
+
+@Composable
+fun ClipboardGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = Stroke(width = w * 0.075f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val body = Path().apply {
+            moveTo(w * 0.30f, h * 0.24f)
+            lineTo(w * 0.18f, h * 0.24f)
+            lineTo(w * 0.18f, h * 0.88f)
+            lineTo(w * 0.82f, h * 0.88f)
+            lineTo(w * 0.82f, h * 0.24f)
+            lineTo(w * 0.70f, h * 0.24f)
+        }
+        drawPath(body, color = color, style = stroke)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.34f, h * 0.10f),
+            size = Size(w * 0.32f, h * 0.20f),
+            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
+        )
+        drawLine(color, Offset(w * 0.32f, h * 0.46f), Offset(w * 0.68f, h * 0.46f), strokeWidth = w * 0.065f, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.32f, h * 0.62f), Offset(w * 0.68f, h * 0.62f), strokeWidth = w * 0.065f, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.32f, h * 0.78f), Offset(w * 0.56f, h * 0.78f), strokeWidth = w * 0.065f, cap = StrokeCap.Round)
     }
 }
 
