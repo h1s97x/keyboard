@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.keyboard.R
 import com.zenkit.keyboard.domain.InputLanguage
+import com.zenkit.keyboard.domain.KeyLongPress
 import com.zenkit.keyboard.domain.KeyboardAction
 import com.zenkit.keyboard.domain.KeyboardPage
 import com.zenkit.keyboard.domain.KeyboardState
@@ -60,6 +61,7 @@ import com.zenkit.keyboard.ui.components.SettingsGlyph
 import com.zenkit.keyboard.ui.components.ShiftGlyph
 import com.zenkit.keyboard.ui.components.keyContentColor
 import com.zenkit.keyboard.ui.components.pressBounce
+import com.zenkit.keyboard.ui.components.rememberKeyboardHaptics
 import com.zenkit.keyboard.ui.theme.KeyboardMotion
 import com.zenkit.keyboard.ui.theme.LocalKeyboardPalette
 
@@ -415,6 +417,19 @@ private fun QwertyBoard(
         if (state.composing.isNotEmpty()) onAction(KeyboardAction.Space)
         onAction(KeyboardAction.Symbol(text))
     }
+    val haptics = rememberKeyboardHaptics()
+    val longPressToSymbol: (Char) -> (() -> Unit)? = { char ->
+        KeyLongPress.symbolFor(char)?.let { symbol ->
+            {
+                haptics.longPress()
+                flushThenType(symbol)
+            }
+        }
+    }
+    val longPressToSymbols: () -> Unit = {
+        haptics.longPress()
+        onAction(KeyboardAction.OpenSymbols)
+    }
     val shiftActive = state.shift != ShiftState.OFF
     val shiftStyle = if (shiftActive) KeyButtonStyle.ACCENT else KeyButtonStyle.SPECIAL
 
@@ -426,6 +441,7 @@ private fun QwertyBoard(
                     modifier = Modifier.weight(1f).fillMaxHeight().padding(2.5.dp),
                     fontSize = 23,
                     onClick = { onAction(KeyboardAction.Letter(char)) },
+                    onLongClick = longPressToSymbol(char),
                 )
             }
         }
@@ -437,6 +453,7 @@ private fun QwertyBoard(
                     modifier = Modifier.weight(1f).fillMaxHeight().padding(2.5.dp),
                     fontSize = 23,
                     onClick = { onAction(KeyboardAction.Letter(char)) },
+                    onLongClick = longPressToSymbol(char),
                 )
             }
             Spacer(Modifier.weight(0.5f))
@@ -456,6 +473,7 @@ private fun QwertyBoard(
                     modifier = Modifier.weight(1f).fillMaxHeight().padding(2.5.dp),
                     fontSize = 23,
                     onClick = { onAction(KeyboardAction.Letter(char)) },
+                    onLongClick = longPressToSymbol(char),
                 )
             }
             KeySurface(
@@ -480,6 +498,7 @@ private fun QwertyBoard(
                 modifier = Modifier.weight(1f).fillMaxHeight().padding(2.5.dp),
                 fontSize = 22,
                 onClick = { flushThenType(if (english) "," else "，") },
+                onLongClick = longPressToSymbols,
             )
             KeyButton(
                 label = stringResource(R.string.key_language),
@@ -497,6 +516,7 @@ private fun QwertyBoard(
                 modifier = Modifier.weight(1f).fillMaxHeight().padding(2.5.dp),
                 fontSize = 22,
                 onClick = { flushThenType(if (english) "." else "。") },
+                onLongClick = longPressToSymbols,
             )
             KeySurface(
                 modifier = Modifier.weight(1.5f).fillMaxHeight().padding(2.5.dp),
@@ -516,6 +536,7 @@ private fun NineKeyBoard(
     onAction: (KeyboardAction) -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
+    val haptics = rememberKeyboardHaptics()
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
         for (rowIndex in 0 until 3) {
             KeyRow(height = 48.dp) {
@@ -527,6 +548,14 @@ private fun NineKeyBoard(
                         modifier = Modifier.weight(1f).fillMaxHeight().padding(2.5.dp),
                         fontSize = 21,
                         onClick = { onAction(KeyboardAction.T9(digit)) },
+                        onLongClick = if (digit == '1') {
+                            {
+                                haptics.longPress()
+                                onAction(KeyboardAction.OpenSymbols)
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
             }

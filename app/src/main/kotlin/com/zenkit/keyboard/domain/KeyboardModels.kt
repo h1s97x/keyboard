@@ -55,3 +55,16 @@ data class Candidate(
     val text: String,
     val pinyin: String,
 )
+
+/** 26 键字母键长按映射：顶行输出数字 1-0，其余行输出常用符号。 */
+object KeyLongPress {
+    private val LETTER_SYMBOLS: Map<Char, String> = mapOf(
+        'q' to "1", 'w' to "2", 'e' to "3", 'r' to "4", 't' to "5",
+        'y' to "6", 'u' to "7", 'i' to "8", 'o' to "9", 'p' to "0",
+        'a' to "@", 's' to "#", 'd' to "$", 'f' to "%", 'g' to "&",
+        'h' to "*", 'j' to "(", 'k' to ")", 'l' to "'",
+        'z' to "\"", 'x' to "-", 'c' to "_", 'v' to ":", 'b' to ";", 'n' to "/", 'm' to "?",
+    )
+
+    fun symbolFor(letter: Char): String? = LETTER_SYMBOLS[letter.lowercaseChar()]
+}

@@ -2,9 +2,11 @@ package com.zenkit.keyboard.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -53,11 +55,13 @@ fun keyContentColor(palette: KeyboardPalette, style: KeyButtonStyle): Color =
  * 带按压回弹、颜色过渡与气泡放大预览的键帽容器。
  * 按下时在键帽上方弹出彩色放大气泡（key preview popup），松手即收起。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun KeySurface(
     modifier: Modifier = Modifier,
     style: KeyButtonStyle = KeyButtonStyle.NORMAL,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     contentDescription: String? = null,
     preview: String? = null,
     previewFontSize: Int = 26,
@@ -120,11 +124,23 @@ fun KeySurface(
                 .fillMaxSize()
                 .clip(KeyboardShapes.Key)
                 .background(background)
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onClick,
+                .then(
+                    if (onLongClick != null) {
+                        Modifier.combinedClickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onClick,
+                            onLongClick = onLongClick,
+                        )
+                    } else {
+                        Modifier.clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onClick,
+                        )
+                    },
                 )
                 .then(
                     if (contentDescription != null) {
@@ -155,12 +171,14 @@ fun KeyButton(
     contentDescription: String? = null,
     previewLabel: String? = defaultPreviewLabel(label, style),
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val palette = LocalKeyboardPalette.current
     KeySurface(
         modifier = modifier,
         style = style,
         onClick = onClick,
+        onLongClick = onLongClick,
         contentDescription = contentDescription,
         preview = previewLabel,
         previewFontSize = if (fontSize >= 20) 26 else 24,
