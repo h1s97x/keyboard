@@ -67,4 +67,25 @@ class PinyinEngineTest {
         assertTrue(candidates.isNotEmpty())
         assertTrue(candidates.all { it.pinyin.isNotEmpty() })
     }
+
+    @Test
+    fun `qwerty initials match common phrases`() {
+        val nh = engine.candidates("nh", useT9 = false, limit = 5)
+        assertTrue(nh.any { it.text == "你好" }, "expected 你好 in ${nh.map { it.text }}")
+        val wsm = engine.candidates("wsm", useT9 = false, limit = 5)
+        assertEquals("为什么", wsm.first().text)
+        val zg = engine.candidates("zg", useT9 = false, limit = 5)
+        assertTrue(zg.any { it.text == "中国" }, "expected 中国 in ${zg.map { it.text }}")
+    }
+
+    @Test
+    fun `expanded dictionary covers polyphonic words names and places`() {
+        assertEquals("重庆", engine.candidates("chongqing", useT9 = false, limit = 3).first().text)
+        assertEquals("出差", engine.candidates("chuchai", useT9 = false, limit = 3).first().text)
+        assertEquals("张伟", engine.candidates("zhangwei", useT9 = false, limit = 3).first().text)
+        val yue = engine.candidates("yue", useT9 = false, limit = 5)
+        assertTrue(yue.any { it.text == "乐" }, "expected 乐 in ${yue.map { it.text }}")
+        val du = engine.candidates("du", useT9 = false, limit = 5)
+        assertTrue(du.any { it.text == "都" }, "expected 都 in ${du.map { it.text }}")
+    }
 }

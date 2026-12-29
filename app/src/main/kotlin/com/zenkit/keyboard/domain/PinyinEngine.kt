@@ -15,6 +15,17 @@ class PinyinEngine(
             for (word in words) add(pinyin to word)
         }
     }
+    // 简拼索引：每个词条按所有合法音节切分生成声母首字母串（如 nihao -> nh，weishenme -> wsm）
+    private val initialsIndex: Map<String, List<Pair<String, String>>> = buildMap<String, ArrayList<Pair<String, String>>> {
+        for ((pinyin, words) in dictionary.words) {
+            val keys = initialsVariants(pinyin)
+            for (key in keys) {
+                if (key.length < MIN_INITIALS_LENGTH || key.length > MAX_INITIALS_LENGTH) continue
+                val list = getOrPut(key) { ArrayList() }
+                for (word in words) list.add(pinyin to word)
+            }
+        }
+    }
     private val t9WordExact: Map<String, List<Pair<String, String>>> = buildMap {
         for ((pinyin, words) in dictionary.words) {
             val code = t9Code(pinyin)
@@ -45,6 +56,9 @@ class PinyinEngine(
         for (segmentation in segment(input)) {
             for (combo in combine(segmentation, maxResults = limit)) add(combo.second, combo.first)
         }
+        if (input.length >= MIN_INITIALS_LENGTH) {
+            initialsIndex[input]?.forEach { (pinyin, word) -> add(word, pinyin) }
+        }
         for (entry in wordEntries) {
             if (entry.first.startsWith(input)) add(entry.second, entry.first)
         }
@@ -54,6 +68,19 @@ class PinyinEngine(
             for (index in 0 until minOf(2, chars.length)) add(chars[index].toString(), pinyin)
         }
         return out.values.take(limit)
+    }
+
+    // 返回一个拼音串所有合法切分对应的声母首字母串（去重）
+    private fun initialsVariants(pinyin: String): List<String> {
+        val variants = LinkedHashSet<String>()
+        for (segmentation in segment(pinyin)) {
+            if (segmentation.size < 2) continue
+            val initials = buildString {
+                for (syllable in segmentation) append(syllable[0])
+            }
+            variants.add(initials)
+        }
+        return variants.toList()
     }
 
     private fun t9Candidates(raw: String, limit: Int): List<Candidate> {
@@ -176,6 +203,8 @@ class PinyinEngine(
     companion object {
         private const val MAX_SEGMENTATIONS = 12
         private const val MAX_SYLLABLE_LENGTH = 6
+        private const val MIN_INITIALS_LENGTH = 2
+        private const val MAX_INITIALS_LENGTH = 6
 
         fun t9Digit(letter: Char): Char = when (letter.lowercaseChar()) {
             in 'a'..'c' -> '2'
