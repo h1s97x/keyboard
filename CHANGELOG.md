@@ -27,6 +27,13 @@ The format is based on Keep a Changelog.
 - 首次弹出软键盘时崩溃（`ViewTreeLifecycleOwner not found from android.widget.LinearLayout{... #android:id/parentPanel}`）：在 `onCreateInputView` 为输入法窗口 decorView 同步挂载 Lifecycle / ViewModelStore / SavedStateRegistry 所有者。
 - 主页读取输入法状态在 targetSdk 34+ 触发 `SecurityException`（受限设置 `enabled_input_methods`）：改用 `InputMethodManager` 公开接口，并兼容三种 IME service id 写法。
 
+## [0.0.1] - 2026-12-29
+
+### 变更
+
+- 套件统一发布：版本号统一为 `0.0.1`（`VERSION_NAME=0.0.1`，`VERSION_CODE=1`），与 ZenKit 其余 App 对齐。
+- 包名 / `applicationId` 未改动，功能与代码逻辑无变更。
+
 ## [0.1.0] - 2026-12-29
 
 ### Added
