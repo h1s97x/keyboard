@@ -42,8 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.keyboard.BuildConfig
 import com.zenkit.keyboard.R
+import com.zenkit.keyboard.domain.EnterBehavior
 import com.zenkit.keyboard.domain.KeyboardSettings
 import com.zenkit.keyboard.domain.LayoutMode
+import com.zenkit.keyboard.domain.SpaceBehavior
 import com.zenkit.keyboard.domain.ThemeMode
 import com.zenkit.keyboard.ui.components.BackGlyph
 import com.zenkit.keyboard.ui.components.RoundIconButton
@@ -64,6 +66,8 @@ fun SettingsScreen(
     onVibrateChange: (Boolean) -> Unit,
     onSoundChange: (Boolean) -> Unit,
     onCandidateCountChange: (Int) -> Unit,
+    onSpaceBehaviorChange: (SpaceBehavior) -> Unit,
+    onEnterBehaviorChange: (EnterBehavior) -> Unit,
     onBack: () -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
@@ -184,6 +188,45 @@ fun SettingsScreen(
             }
 
             StaggerReveal(index = 4) {
+                SectionCard(title = stringResource(R.string.settings_section_input)) {
+                    SettingTitle(
+                        title = stringResource(R.string.settings_space_title),
+                        description = stringResource(R.string.settings_space_desc),
+                    )
+                    val spaceBehaviors = listOf(SpaceBehavior.COMMIT_CANDIDATE, SpaceBehavior.COMMIT_RAW)
+                    SegmentedOptions(
+                        options = spaceBehaviors.map { behavior ->
+                            stringResource(
+                                if (behavior == SpaceBehavior.COMMIT_CANDIDATE) {
+                                    R.string.space_commit_candidate
+                                } else {
+                                    R.string.space_commit_raw
+                                },
+                            ) to (settings.spaceBehavior == behavior)
+                        },
+                        onSelect = { index -> onSpaceBehaviorChange(spaceBehaviors[index]) },
+                    )
+                    SettingTitle(
+                        title = stringResource(R.string.settings_enter_title),
+                        description = stringResource(R.string.settings_enter_desc),
+                    )
+                    val enterBehaviors = listOf(EnterBehavior.COMMIT_CANDIDATE, EnterBehavior.LINE_BREAK)
+                    SegmentedOptions(
+                        options = enterBehaviors.map { behavior ->
+                            stringResource(
+                                if (behavior == EnterBehavior.COMMIT_CANDIDATE) {
+                                    R.string.enter_commit_candidate
+                                } else {
+                                    R.string.enter_line_break
+                                },
+                            ) to (settings.enterBehavior == behavior)
+                        },
+                        onSelect = { index -> onEnterBehaviorChange(enterBehaviors[index]) },
+                    )
+                }
+            }
+
+            StaggerReveal(index = 5) {
                 SectionCard(title = stringResource(R.string.settings_section_about)) {
                     InfoRow(
                         label = stringResource(R.string.settings_about_name),

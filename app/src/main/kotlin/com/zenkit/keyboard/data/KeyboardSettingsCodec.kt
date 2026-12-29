@@ -1,11 +1,13 @@
 package com.zenkit.keyboard.data
 
+import com.zenkit.keyboard.domain.EnterBehavior
 import com.zenkit.keyboard.domain.KeyboardSettings
 import com.zenkit.keyboard.domain.LayoutMode
+import com.zenkit.keyboard.domain.SpaceBehavior
 import com.zenkit.keyboard.domain.ThemeMode
 
 /**
- * 设置序列化：`v1|theme=SYSTEM|vib=1|snd=1|cand=5|layout=QWERTY`。
+ * 设置序列化：`v1|theme=SYSTEM|vib=1|snd=1|cand=5|layout=QWERTY|space=COMMIT_CANDIDATE|enter=COMMIT_CANDIDATE`。
  * 任何字段缺失、非法或版本未知时都回退到安全默认值，绝不抛出异常。
  */
 object KeyboardSettingsCodec {
@@ -22,6 +24,8 @@ object KeyboardSettingsCodec {
             "snd=${safe.soundOnKey.flag()}",
             "cand=${safe.candidateCount}",
             "layout=${safe.layoutMode.name}",
+            "space=${safe.spaceBehavior.name}",
+            "enter=${safe.enterBehavior.name}",
         ).joinToString(SEPARATOR.toString())
     }
 
@@ -45,6 +49,8 @@ object KeyboardSettingsCodec {
                 ?.coerceIn(KeyboardSettings.MIN_CANDIDATES, KeyboardSettings.MAX_CANDIDATES)
                 ?: defaults.candidateCount,
             layoutMode = parseEnum(fields["layout"], LayoutMode.entries, defaults.layoutMode),
+            spaceBehavior = parseEnum(fields["space"], SpaceBehavior.entries, defaults.spaceBehavior),
+            enterBehavior = parseEnum(fields["enter"], EnterBehavior.entries, defaults.enterBehavior),
         ).normalized()
     }
 

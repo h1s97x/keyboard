@@ -237,4 +237,50 @@ class KeyboardSessionTest {
         assertEquals(typed.state, result.state)
         assertTrue(result.effects.isEmpty())
     }
+
+    @Test
+    fun `space can commit raw pinyin when configured`() {
+        val rawSettings = settings.copy(spaceBehavior = SpaceBehavior.COMMIT_RAW)
+        val typed = type(start(rawSettings), "nihao", rawSettings)
+        val result = KeyboardSession.dispatch(typed.state, KeyboardAction.Space, rawSettings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("nihao")), result.effects)
+        assertEquals("", result.state.composing)
+    }
+
+    @Test
+    fun `space behavior does not affect plain space when idle`() {
+        val rawSettings = settings.copy(spaceBehavior = SpaceBehavior.COMMIT_RAW)
+        val result = KeyboardSession.dispatch(start(rawSettings), KeyboardAction.Space, rawSettings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit(" ")), result.effects)
+    }
+
+    @Test
+    fun `space raw on t9 commits displayed pinyin`() {
+        val nine = settings.copy(layoutMode = LayoutMode.NINE_KEY, spaceBehavior = SpaceBehavior.COMMIT_RAW)
+        val first = KeyboardSession.dispatch(start(nine), KeyboardAction.T9('6'), nine, 1000L).state
+        val second = KeyboardSession.dispatch(first, KeyboardAction.T9('4'), nine, 1000L).state
+        val result = KeyboardSession.dispatch(second, KeyboardAction.Space, nine, 1000L)
+        val text = (result.effects.single() as InputEffect.Commit).text
+        assertTrue(text.isNotEmpty() && text.all { it in 'a'..'z' }, "expected pinyin, got $text")
+        assertEquals("", result.state.composing)
+    }
+
+    @Test
+    fun `enter can commit candidate and break line when configured`() {
+        val lineBreak = settings.copy(enterBehavior = EnterBehavior.LINE_BREAK)
+        val typed = type(start(lineBreak), "ni", lineBreak)
+        val result = KeyboardSession.dispatch(typed.state, KeyboardAction.Enter, lineBreak, 1000L)
+        assertEquals(
+            listOf<InputEffect>(InputEffect.Commit("你"), InputEffect.EditorEnter),
+            result.effects,
+        )
+        assertEquals("", result.state.composing)
+    }
+
+    @Test
+    fun `enter line break without composing only breaks line`() {
+        val lineBreak = settings.copy(enterBehavior = EnterBehavior.LINE_BREAK)
+        val result = KeyboardSession.dispatch(start(lineBreak), KeyboardAction.Enter, lineBreak, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.EditorEnter), result.effects)
+    }
 }

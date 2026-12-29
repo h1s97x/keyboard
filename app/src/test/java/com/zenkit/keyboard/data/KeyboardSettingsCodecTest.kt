@@ -1,7 +1,9 @@
 package com.zenkit.keyboard.data
 
+import com.zenkit.keyboard.domain.EnterBehavior
 import com.zenkit.keyboard.domain.KeyboardSettings
 import com.zenkit.keyboard.domain.LayoutMode
+import com.zenkit.keyboard.domain.SpaceBehavior
 import com.zenkit.keyboard.domain.ThemeMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,6 +19,8 @@ class KeyboardSettingsCodecTest {
             soundOnKey = true,
             candidateCount = 7,
             layoutMode = LayoutMode.NINE_KEY,
+            spaceBehavior = SpaceBehavior.COMMIT_RAW,
+            enterBehavior = EnterBehavior.LINE_BREAK,
         )
         val encoded = KeyboardSettingsCodec.encode(original)
         assertEquals(original, KeyboardSettingsCodec.decode(encoded))
@@ -46,8 +50,12 @@ class KeyboardSettingsCodecTest {
 
         val tooSmall = KeyboardSettingsCodec.decode("v1|theme=LIGHT|vib=1|snd=1|cand=1|layout=QWERTY")
         assertEquals(KeyboardSettings.MIN_CANDIDATES, tooSmall.candidateCount)
-        val notNumber = KeyboardSettingsCodec.decode("v1|theme=LIGHT|vib=1|snd=1|cand=abc|layout=QWERTY")
+        assertEquals(SpaceBehavior.COMMIT_CANDIDATE, tooSmall.spaceBehavior)
+        assertEquals(EnterBehavior.COMMIT_CANDIDATE, tooSmall.enterBehavior)
+        val notNumber = KeyboardSettingsCodec.decode("v1|theme=LIGHT|vib=1|snd=1|cand=abc|layout=QWERTY|space=BAD|enter=BAD")
         assertEquals(KeyboardSettings.DEFAULT_CANDIDATE_COUNT, notNumber.candidateCount)
+        assertEquals(SpaceBehavior.COMMIT_CANDIDATE, notNumber.spaceBehavior)
+        assertEquals(EnterBehavior.COMMIT_CANDIDATE, notNumber.enterBehavior)
     }
 
     @Test

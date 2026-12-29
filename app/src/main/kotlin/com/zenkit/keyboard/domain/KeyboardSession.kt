@@ -202,18 +202,28 @@ object KeyboardSession {
         if (state.page != KeyboardPage.LETTERS) {
             return Transition(state, listOf(InputEffect.Commit(" ")))
         }
-        val pending = pendingCommit(state)
-        if (pending != null) {
-            return Transition(clearedComposing(state), listOf(InputEffect.Commit(pending)))
+        if (state.composing.isNotEmpty()) {
+            val text = when (settings.spaceBehavior) {
+                SpaceBehavior.COMMIT_CANDIDATE -> pendingCommit(state) ?: state.composing
+                SpaceBehavior.COMMIT_RAW -> composingText(state)
+            }
+            return Transition(clearedComposing(state), listOf(InputEffect.Commit(text)))
         }
         return Transition(state, listOf(InputEffect.Commit(" ")))
     }
 
     private fun onEnter(state: KeyboardState, settings: KeyboardSettings): Transition {
-        if (state.page == KeyboardPage.LETTERS) {
-            val pending = pendingCommit(state)
-            if (pending != null) {
-                return Transition(clearedComposing(state), listOf(InputEffect.Commit(pending)))
+        if (state.page == KeyboardPage.LETTERS && state.composing.isNotEmpty()) {
+            val pending = pendingCommit(state) ?: state.composing
+            return when (settings.enterBehavior) {
+                EnterBehavior.COMMIT_CANDIDATE -> Transition(
+                    clearedComposing(state),
+                    listOf(InputEffect.Commit(pending)),
+                )
+                EnterBehavior.LINE_BREAK -> Transition(
+                    clearedComposing(state),
+                    listOf(InputEffect.Commit(pending), InputEffect.EditorEnter),
+                )
             }
         }
         return Transition(state, listOf(InputEffect.EditorEnter))

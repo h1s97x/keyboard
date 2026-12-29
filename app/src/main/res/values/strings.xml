@@ -50,6 +50,15 @@
     <string name="settings_candidates_title">候选词数量</string>
     <string name="settings_candidates_desc">候选栏最多显示的候选词个数。</string>
     <string name="candidate_count_option">%1$d 个</string>
+    <string name="settings_section_input">输入习惯</string>
+    <string name="settings_space_title">空格键行为</string>
+    <string name="settings_space_desc">中文组合输入时按空格：上屏首选候选词，或上屏当前拼音原文。</string>
+    <string name="space_commit_candidate">上屏首选</string>
+    <string name="space_commit_raw">上屏拼音</string>
+    <string name="settings_enter_title">回车键行为</string>
+    <string name="settings_enter_desc">中文组合输入时按回车：仅上屏首选候选词，或上屏后换行。</string>
+    <string name="enter_commit_candidate">仅上屏</string>
+    <string name="enter_line_break">上屏并换行</string>
     <string name="settings_section_about">关于</string>
     <string name="settings_about_name">应用名称</string>
     <string name="settings_about_version">当前版本</string>
