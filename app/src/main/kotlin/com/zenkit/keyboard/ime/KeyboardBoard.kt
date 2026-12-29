@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -31,6 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +61,7 @@ import com.zenkit.keyboard.domain.EmojiCategory
 import com.zenkit.keyboard.domain.InputLanguage
 import com.zenkit.keyboard.domain.KeyLongPress
 import com.zenkit.keyboard.domain.KeyboardAction
+import com.zenkit.keyboard.domain.KeyboardLayoutMetrics
 import com.zenkit.keyboard.domain.KeyboardPage
 import com.zenkit.keyboard.domain.KeyboardState
 import com.zenkit.keyboard.domain.LayoutMode
@@ -105,6 +109,8 @@ private data class BoardKey(
     val layout: LayoutMode,
 )
 
+private val LocalKeyboardMetrics = compositionLocalOf { KeyboardLayoutMetrics.forSize(400, 800) }
+
 @Composable
 fun KeyboardBoard(
     state: KeyboardState,
@@ -119,12 +125,25 @@ fun KeyboardBoard(
     onClearClipboard: () -> Unit = {},
 ) {
     val palette = LocalKeyboardPalette.current
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .background(palette.keyboardBackground),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+        val widthDp = maxWidth.value.toInt().coerceIn(0, 2000)
+        val heightDp = maxHeight.value.toInt().coerceIn(0, 2000)
+        val metrics = remember(widthDp, heightDp) {
+            KeyboardLayoutMetrics.forSize(widthDp, heightDp)
+        }
+        CompositionLocalProvider(LocalKeyboardMetrics provides metrics) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .widthIn(max = metrics.contentMaxWidth.dp)
+                .padding(horizontal = metrics.horizontalPadding(widthDp).dp)
+                .navigationBarsPadding(),
+        ) {
             if (state.page == KeyboardPage.LETTERS) {
                 CandidateBar(state = state, onAction = onAction, onOpenSettings = onOpenSettings)
             } else {
@@ -167,6 +186,7 @@ fun KeyboardBoard(
                 }
             }
         }
+        }
     }
 }
 
@@ -180,7 +200,7 @@ private fun CandidateBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(LocalKeyboardMetrics.current.candidateBarHeight.dp)
             .background(palette.candidateBar)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -392,7 +412,7 @@ private fun HintBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(LocalKeyboardMetrics.current.candidateBarHeight.dp)
             .background(palette.candidateBar)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -536,7 +556,7 @@ private fun QwertyBoard(
     val shiftStyle = if (shiftActive) KeyButtonStyle.ACCENT else KeyButtonStyle.SPECIAL
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
-        KeyRow {
+        KeyRow(height = LocalKeyboardMetrics.current.keyRowHeight.dp) {
             for (char in QWERTY_ROWS[0]) {
                 KeyButton(
                     label = label(char),
@@ -547,7 +567,7 @@ private fun QwertyBoard(
                 )
             }
         }
-        KeyRow {
+        KeyRow(height = LocalKeyboardMetrics.current.keyRowHeight.dp) {
             Spacer(Modifier.weight(0.5f))
             for (char in QWERTY_ROWS[1]) {
                 KeyButton(
@@ -560,7 +580,7 @@ private fun QwertyBoard(
             }
             Spacer(Modifier.weight(0.5f))
         }
-        KeyRow {
+        KeyRow(height = LocalKeyboardMetrics.current.keyRowHeight.dp) {
             KeySurface(
                 modifier = Modifier.weight(1.5f).fillMaxHeight().padding(2.5.dp),
                 style = shiftStyle,
@@ -587,7 +607,7 @@ private fun QwertyBoard(
                 BackspaceGlyph(color = palette.text, size = 22.dp)
             }
         }
-        KeyRow {
+        KeyRow(height = LocalKeyboardMetrics.current.keyRowHeight.dp) {
             KeyButton(
                 label = stringResource(R.string.key_symbols),
                 modifier = Modifier.weight(1.5f).fillMaxHeight().padding(2.5.dp),
@@ -641,7 +661,7 @@ private fun NineKeyBoard(
     val haptics = rememberKeyboardHaptics()
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
         for (rowIndex in 0 until 3) {
-            KeyRow(height = 48.dp) {
+            KeyRow(height = LocalKeyboardMetrics.current.keyRowHeight.dp) {
                 for (column in 0 until 3) {
                     val (digit, letters, _) = T9_DIGITS[rowIndex * 3 + column]
                     KeyButton(
@@ -666,7 +686,7 @@ private fun NineKeyBoard(
                 }
             }
         }
-        KeyRow(height = 48.dp) {
+        KeyRow(height = LocalKeyboardMetrics.current.keyRowHeight.dp) {
             KeyButton(
                 label = stringResource(R.string.key_symbols),
                 modifier = Modifier.weight(1f).fillMaxHeight().padding(2.5.dp),
@@ -689,7 +709,7 @@ private fun NineKeyBoard(
                 BackspaceGlyph(color = palette.text, size = 22.dp)
             }
         }
-        KeyRow(height = 48.dp) {
+        KeyRow(height = LocalKeyboardMetrics.current.keyRowHeight.dp) {
             KeyButton(
                 label = stringResource(R.string.key_language),
                 modifier = Modifier.weight(1.4f).fillMaxHeight().padding(2.5.dp),
@@ -717,7 +737,7 @@ private fun NineKeyBoard(
 private fun SymbolBoard(onAction: (KeyboardAction) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
         for (row in SYMBOL_ROWS) {
-            KeyRow(height = 46.dp) {
+            KeyRow(height = LocalKeyboardMetrics.current.controlRowHeight.dp) {
                 for (symbol in row) {
                     KeyButton(
                         label = symbol,
@@ -830,7 +850,7 @@ private fun EmojiBoard(
             )
         } else {
             for (row in items.chunked(8)) {
-                KeyRow(height = 40.dp) {
+                KeyRow(height = LocalKeyboardMetrics.current.emojiRowHeight.dp) {
                     for (emoji in row) {
                         KeyButton(
                             label = emoji,
@@ -888,7 +908,7 @@ private fun ClipboardBoard(
         }
         if (entries.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxWidth().height(160.dp).padding(horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth().height(LocalKeyboardMetrics.current.clipboardListHeight.dp).padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -901,7 +921,7 @@ private fun ClipboardBoard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
+                    .height(LocalKeyboardMetrics.current.clipboardListHeight.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -938,7 +958,7 @@ private fun ClipboardBoard(
                 }
             }
         }
-        KeyRow(height = 46.dp) {
+        KeyRow(height = LocalKeyboardMetrics.current.controlRowHeight.dp) {
             KeySurface(
                 modifier = Modifier.weight(1.3f).fillMaxHeight().padding(2.5.dp),
                 style = KeyButtonStyle.SPECIAL,
@@ -979,7 +999,7 @@ private fun ControlRow(
     onAction: (KeyboardAction) -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
-    KeyRow(height = 48.dp) {
+    KeyRow(height = LocalKeyboardMetrics.current.keyRowHeight.dp) {
         KeySurface(
             modifier = Modifier.weight(1.3f).fillMaxHeight().padding(2.5.dp),
             style = KeyButtonStyle.SPECIAL,
