@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ZenKit 输入法</string>
-    <string name="ime_label">ZenKit 输入法</string>
+    <string name="app_name">输入法</string>
+    <string name="ime_label">输入法</string>
     <string name="subtype_chinese">中文（拼音）</string>
     <string name="subtype_english">English</string>
 
     <!-- 主页 -->
-    <string name="home_title">ZenKit 输入法</string>
+    <string name="home_title">输入法</string>
     <string name="home_subtitle">离线拼音键盘 · 26 键与 9 键</string>
     <string name="action_settings">设置</string>
     <string name="home_status_title">输入法状态</string>
@@ -16,10 +16,10 @@
     <string name="home_status_not_default">未设为默认</string>
     <string name="home_action_enable">去启用</string>
     <string name="home_action_set_default">设为默认</string>
-    <string name="home_enable_hint">点「去启用」打开系统设置，找到「ZenKit 输入法」并打开开关；再回来点「设为默认」，在系统弹窗中选择「ZenKit 输入法」。</string>
+    <string name="home_enable_hint">点「去启用」打开系统设置，找到「输入法」并打开开关；再回来点「设为默认」，在系统弹窗中选择「输入法」。</string>
     <string name="home_steps_title">三步开始使用</string>
-    <string name="home_step_1">点「去启用」，在系统输入法设置里打开「ZenKit 输入法」。</string>
-    <string name="home_step_2">回到本页点「设为默认」，在系统弹窗里选择「ZenKit 输入法」。</string>
+    <string name="home_step_1">点「去启用」，在系统输入法设置里打开「输入法」。</string>
+    <string name="home_step_2">回到本页点「设为默认」，在系统弹窗里选择「输入法」。</string>
     <string name="home_step_3">在下方输入框或其他应用的输入框里开始打字。</string>
     <string name="home_try_title">试用输入</string>
     <string name="home_try_placeholder">点这里，试试输入中文…</string>
