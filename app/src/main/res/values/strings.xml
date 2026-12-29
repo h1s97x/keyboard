@@ -93,6 +93,7 @@
     <string name="keyboard_hint_qwerty">中文 · 26 键</string>
     <string name="keyboard_hint_nine">中文 · 9 键</string>
     <string name="keyboard_hint_english">英文 · 26 键</string>
+    <string name="keyboard_hint_english_nine">英文 · 9 键</string>
     <string name="keyboard_hint_symbols">数字与符号</string>
     <string name="keyboard_hint_emoji">常用表情</string>
     <string name="key_shift">切换大小写</string>

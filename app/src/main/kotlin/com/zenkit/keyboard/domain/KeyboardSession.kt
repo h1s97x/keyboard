@@ -87,8 +87,7 @@ object KeyboardSession {
         val effects = ArrayList<InputEffect>()
         val pending = pendingCandidate(current)
         if (pending != null) {
-            effects.add(InputEffect.Commit(pending.text))
-            effects.add(InputEffect.RememberWord(pending.pinyin, pending.text))
+            appendRemember(effects, pending)
             current = clearedComposing(current)
         }
         current = forceLayout(current, settings.layoutMode)
@@ -154,11 +153,12 @@ object KeyboardSession {
         settings: KeyboardSettings,
     ): Transition {
         if (state.page != KeyboardPage.LETTERS) return Transition(state)
-        if (state.language != InputLanguage.CHINESE || state.layout != LayoutMode.NINE_KEY) {
+        if (state.layout != LayoutMode.NINE_KEY) {
             return Transition(state)
         }
         if (digit == '1') {
-            return Transition(state, listOf(InputEffect.Commit("，")))
+            val comma = if (state.language == InputLanguage.ENGLISH) "," else "，"
+            return Transition(state, listOf(InputEffect.Commit(comma)))
         }
         if (digit !in '2'..'9') return Transition(state)
         val composing = state.composing + digit
@@ -226,10 +226,7 @@ object KeyboardSession {
             } else {
                 val pending = pendingCandidate(state)
                 if (pending != null) {
-                    listOf(
-                        InputEffect.Commit(pending.text),
-                        InputEffect.RememberWord(pending.pinyin, pending.text),
-                    )
+                    buildList<InputEffect> { appendRemember(this, pending) }
                 } else {
                     listOf(InputEffect.Commit(state.composing))
                 }
@@ -244,8 +241,7 @@ object KeyboardSession {
             val pending = pendingCandidate(state)
             val effects = ArrayList<InputEffect>()
             if (pending != null) {
-                effects.add(InputEffect.Commit(pending.text))
-                effects.add(InputEffect.RememberWord(pending.pinyin, pending.text))
+                appendRemember(effects, pending)
             } else {
                 effects.add(InputEffect.Commit(state.composing))
             }
@@ -261,10 +257,7 @@ object KeyboardSession {
         val candidate = state.candidates.getOrNull(index) ?: return Transition(state)
         return Transition(
             state = clearedComposing(state),
-            effects = listOf(
-                InputEffect.Commit(candidate.text),
-                InputEffect.RememberWord(candidate.pinyin, candidate.text),
-            ),
+            effects = buildList<InputEffect> { appendRemember(this, candidate) },
         )
     }
 
@@ -273,8 +266,7 @@ object KeyboardSession {
         var current = state
         val pending = pendingCandidate(current)
         if (pending != null) {
-            effects.add(InputEffect.Commit(pending.text))
-            effects.add(InputEffect.RememberWord(pending.pinyin, pending.text))
+            appendRemember(effects, pending)
             current = clearedComposing(current)
         }
         current = current.copy(page = page)
@@ -286,8 +278,7 @@ object KeyboardSession {
         var current = state
         val pending = pendingCandidate(current)
         if (pending != null) {
-            effects.add(InputEffect.Commit(pending.text))
-            effects.add(InputEffect.RememberWord(pending.pinyin, pending.text))
+            appendRemember(effects, pending)
             current = clearedComposing(current)
         }
         val nextLanguage = if (current.language == InputLanguage.CHINESE) {
@@ -296,11 +287,6 @@ object KeyboardSession {
             InputLanguage.CHINESE
         }
         current = current.copy(language = nextLanguage, shift = ShiftState.OFF, lastShiftTapMillis = null)
-        if (nextLanguage == InputLanguage.ENGLISH && current.layout == LayoutMode.NINE_KEY) {
-            // 9 键不支持英文：切英文时回到 26 键并持久化
-            current = forceLayout(current, LayoutMode.QWERTY)
-            effects.add(InputEffect.PersistLayout(LayoutMode.QWERTY))
-        }
         return Transition(current, effects)
     }
 
@@ -309,8 +295,7 @@ object KeyboardSession {
         var current = state
         val pending = pendingCandidate(current)
         if (pending != null) {
-            effects.add(InputEffect.Commit(pending.text))
-            effects.add(InputEffect.RememberWord(pending.pinyin, pending.text))
+            appendRemember(effects, pending)
             current = clearedComposing(current)
         }
         val nextLayout = if (current.layout == LayoutMode.QWERTY) LayoutMode.NINE_KEY else LayoutMode.QWERTY
@@ -319,18 +304,15 @@ object KeyboardSession {
         return Transition(current, effects)
     }
 
-    /** 切换布局：9 键强制中文拼音；重置 Shift 与组合状态。 */
-    private fun forceLayout(state: KeyboardState, layout: LayoutMode): KeyboardState {
-        val language = if (layout == LayoutMode.NINE_KEY) InputLanguage.CHINESE else state.language
-        return clearedComposing(
+    /** 切换布局：保留当前语言（9 键同样支持中英文）；重置 Shift 与组合状态。 */
+    private fun forceLayout(state: KeyboardState, layout: LayoutMode): KeyboardState =
+        clearedComposing(
             state.copy(
                 layout = layout,
-                language = language,
                 shift = ShiftState.OFF,
                 lastShiftTapMillis = null,
             ),
         )
-    }
 
     private fun recompute(
         state: KeyboardState,
@@ -341,6 +323,20 @@ object KeyboardSession {
             return Transition(state.copy(displayPinyin = "", candidates = emptyList()), effects)
         }
         val useT9 = state.layout == LayoutMode.NINE_KEY
+        if (state.language == InputLanguage.ENGLISH) {
+            if (!useT9) {
+                return Transition(
+                    state.copy(displayPinyin = state.composing, candidates = emptyList()),
+                    effects,
+                )
+            }
+            val words = EnglishEngineHolder.engine.t9Candidates(state.composing, settings.candidateCount)
+            val candidates = words.map { word -> Candidate(text = word, pinyin = "") }
+            return Transition(
+                state = state.copy(displayPinyin = state.composing, candidates = candidates),
+                effects = effects,
+            )
+        }
         val candidates = PinyinEngineHolder.engine.candidates(
             input = state.composing,
             useT9 = useT9,
@@ -368,9 +364,22 @@ object KeyboardSession {
 
     private fun clearedComposing(state: KeyboardState): KeyboardState =
         state.copy(composing = "", displayPinyin = "", candidates = emptyList())
+
+    /** 中文候选上屏时一并记入用户词库；英文候选（无拼音）不记。 */
+    private fun appendRemember(effects: MutableList<InputEffect>, candidate: Candidate) {
+        effects.add(InputEffect.Commit(candidate.text))
+        if (candidate.pinyin.isNotEmpty()) {
+            effects.add(InputEffect.RememberWord(candidate.pinyin, candidate.text))
+        }
+    }
 }
 
 /** 共享一个只读词典引擎实例，避免每次重建词典索引。 */
 internal object PinyinEngineHolder {
     val engine: PinyinEngine by lazy { PinyinEngine() }
+}
+
+/** 共享一个只读英文词表引擎实例。 */
+internal object EnglishEngineHolder {
+    val engine: EnglishEngine by lazy { EnglishEngine() }
 }

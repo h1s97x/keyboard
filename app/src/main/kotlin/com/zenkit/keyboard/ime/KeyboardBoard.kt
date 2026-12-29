@@ -324,6 +324,8 @@ private fun hintText(state: KeyboardState): String = when (state.page) {
     KeyboardPage.SYMBOLS -> stringResource(R.string.keyboard_hint_symbols)
     KeyboardPage.EMOJI -> stringResource(R.string.keyboard_hint_emoji)
     KeyboardPage.LETTERS -> when {
+        state.language == InputLanguage.ENGLISH && state.layout == LayoutMode.NINE_KEY ->
+            stringResource(R.string.keyboard_hint_english_nine)
         state.language == InputLanguage.ENGLISH -> stringResource(R.string.keyboard_hint_english)
         state.layout == LayoutMode.NINE_KEY -> stringResource(R.string.keyboard_hint_nine)
         else -> stringResource(R.string.keyboard_hint_qwerty)
@@ -544,7 +546,11 @@ private fun NineKeyBoard(
                     val (digit, letters, _) = T9_DIGITS[rowIndex * 3 + column]
                     KeyButton(
                         label = digit.toString(),
-                        subLabel = if (digit == '1') "，" else letters,
+                        subLabel = if (digit == '1') {
+                            if (state.language == InputLanguage.ENGLISH) "," else "，"
+                        } else {
+                            letters
+                        },
                         modifier = Modifier.weight(1f).fillMaxHeight().padding(2.5.dp),
                         fontSize = 21,
                         onClick = { onAction(KeyboardAction.T9(digit)) },

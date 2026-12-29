@@ -169,23 +169,68 @@ class KeyboardSessionTest {
     }
 
     @Test
-    fun `switching to english from nine key falls back to qwerty`() {
+    fun `switching to english on nine key keeps layout`() {
         val nineSettings = settings.copy(layoutMode = LayoutMode.NINE_KEY)
         val nine = start(nineSettings)
         val typed = KeyboardSession.dispatch(nine, KeyboardAction.T9('6'), nineSettings, 1000L).state
         val switched = KeyboardSession.dispatch(typed, KeyboardAction.ToggleLanguage, nineSettings, 1000L)
         assertEquals(InputLanguage.ENGLISH, switched.state.language)
-        assertEquals(LayoutMode.QWERTY, switched.state.layout)
-        assertTrue(InputEffect.PersistLayout(LayoutMode.QWERTY) in switched.effects)
+        assertEquals(LayoutMode.NINE_KEY, switched.state.layout)
+        assertEquals("", switched.state.composing)
+        assertFalse(InputEffect.PersistLayout(LayoutMode.QWERTY) in switched.effects)
     }
 
     @Test
-    fun `switching to nine key from english forces chinese`() {
+    fun `switching to nine key from english keeps english`() {
         val switched = KeyboardSession.dispatch(start(), KeyboardAction.ToggleLanguage, settings, 1000L).state
         assertEquals(InputLanguage.ENGLISH, switched.language)
         val toNine = KeyboardSession.dispatch(switched, KeyboardAction.ToggleLayout, settings, 1000L)
         assertEquals(LayoutMode.NINE_KEY, toNine.state.layout)
-        assertEquals(InputLanguage.CHINESE, toNine.state.language)
+        assertEquals(InputLanguage.ENGLISH, toNine.state.language)
+        assertTrue(InputEffect.PersistLayout(LayoutMode.NINE_KEY) in toNine.effects)
+    }
+
+    @Test
+    fun `english nine key t9 produces word candidates and space commits the top word`() {
+        val nineSettings = settings.copy(layoutMode = LayoutMode.NINE_KEY)
+        val englishNine = KeyboardSession.dispatch(
+            start(nineSettings),
+            KeyboardAction.ToggleLanguage,
+            nineSettings,
+            1000L,
+        ).state
+        var state = englishNine
+        var last = Transition(state)
+        for (digit in "43556") {
+            last = KeyboardSession.dispatch(state, KeyboardAction.T9(digit), nineSettings, 1000L)
+            state = last.state
+        }
+        assertEquals("43556", state.composing)
+        assertEquals("43556", state.displayPinyin)
+        assertEquals("hello", state.candidates.first().text)
+        assertEquals(listOf<InputEffect>(InputEffect.SetComposing("43556")), last.effects)
+
+        val back = KeyboardSession.dispatch(state, KeyboardAction.Backspace, nineSettings, 1000L)
+        assertEquals("4355", back.state.composing)
+        assertTrue(back.state.candidates.isNotEmpty())
+
+        val committed = KeyboardSession.dispatch(state, KeyboardAction.Space, nineSettings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit("hello")), committed.effects)
+        assertEquals("", committed.state.composing)
+        assertTrue(committed.state.candidates.isEmpty())
+    }
+
+    @Test
+    fun `english nine key digit one commits comma`() {
+        val nineSettings = settings.copy(layoutMode = LayoutMode.NINE_KEY)
+        val englishNine = KeyboardSession.dispatch(
+            start(nineSettings),
+            KeyboardAction.ToggleLanguage,
+            nineSettings,
+            1000L,
+        ).state
+        val comma = KeyboardSession.dispatch(englishNine, KeyboardAction.T9('1'), nineSettings, 1000L)
+        assertEquals(listOf<InputEffect>(InputEffect.Commit(",")), comma.effects)
     }
 
     @Test
