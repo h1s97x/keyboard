@@ -43,10 +43,12 @@ import androidx.compose.ui.unit.sp
 import com.zenkit.keyboard.BuildConfig
 import com.zenkit.keyboard.R
 import com.zenkit.keyboard.domain.EnterBehavior
+import com.zenkit.keyboard.domain.KeySoundVolume
 import com.zenkit.keyboard.domain.KeyboardSettings
 import com.zenkit.keyboard.domain.LayoutMode
 import com.zenkit.keyboard.domain.SpaceBehavior
 import com.zenkit.keyboard.domain.ThemeMode
+import com.zenkit.keyboard.domain.VibrationStrength
 import com.zenkit.keyboard.ui.components.BackGlyph
 import com.zenkit.keyboard.ui.components.RoundIconButton
 import com.zenkit.keyboard.ui.components.StaggerReveal
@@ -68,6 +70,8 @@ fun SettingsScreen(
     onCandidateCountChange: (Int) -> Unit,
     onSpaceBehaviorChange: (SpaceBehavior) -> Unit,
     onEnterBehaviorChange: (EnterBehavior) -> Unit,
+    onVibrationStrengthChange: (VibrationStrength) -> Unit,
+    onSoundVolumeChange: (KeySoundVolume) -> Unit,
     onBack: () -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
@@ -167,6 +171,60 @@ fun SettingsScreen(
                         description = stringResource(R.string.settings_sound_desc),
                         checked = settings.soundOnKey,
                         onCheckedChange = onSoundChange,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .size(1.dp)
+                            .background(palette.divider),
+                    )
+                    SettingTitle(
+                        title = stringResource(R.string.settings_vibrate_strength_title),
+                        description = stringResource(R.string.settings_vibrate_strength_desc),
+                    )
+                    val vibrationStrengths = listOf(
+                        VibrationStrength.LIGHT,
+                        VibrationStrength.MEDIUM,
+                        VibrationStrength.STRONG,
+                    )
+                    SegmentedOptions(
+                        options = vibrationStrengths.map { strength ->
+                            stringResource(
+                                when (strength) {
+                                    VibrationStrength.LIGHT -> R.string.vibration_light
+                                    VibrationStrength.MEDIUM -> R.string.vibration_medium
+                                    VibrationStrength.STRONG -> R.string.vibration_strong
+                                },
+                            ) to (settings.vibrationStrength == strength)
+                        },
+                        onSelect = { index -> onVibrationStrengthChange(vibrationStrengths[index]) },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .size(1.dp)
+                            .background(palette.divider),
+                    )
+                    SettingTitle(
+                        title = stringResource(R.string.settings_sound_volume_title),
+                        description = stringResource(R.string.settings_sound_volume_desc),
+                    )
+                    val soundVolumes = listOf(
+                        KeySoundVolume.LOW,
+                        KeySoundVolume.MEDIUM,
+                        KeySoundVolume.HIGH,
+                    )
+                    SegmentedOptions(
+                        options = soundVolumes.map { volume ->
+                            stringResource(
+                                when (volume) {
+                                    KeySoundVolume.LOW -> R.string.sound_volume_low
+                                    KeySoundVolume.MEDIUM -> R.string.sound_volume_medium
+                                    KeySoundVolume.HIGH -> R.string.sound_volume_high
+                                },
+                            ) to (settings.soundVolume == volume)
+                        },
+                        onSelect = { index -> onSoundVolumeChange(soundVolumes[index]) },
                     )
                     Box(
                         modifier = Modifier

@@ -70,6 +70,8 @@ fun KeyboardApp(
                         onCandidateCountChange = { count -> repository.update { it.copy(candidateCount = count) } },
                         onSpaceBehaviorChange = { behavior -> repository.update { it.copy(spaceBehavior = behavior) } },
                         onEnterBehaviorChange = { behavior -> repository.update { it.copy(enterBehavior = behavior) } },
+                        onVibrationStrengthChange = { strength -> repository.update { it.copy(vibrationStrength = strength) } },
+                        onSoundVolumeChange = { volume -> repository.update { it.copy(soundVolume = volume) } },
                         onBack = { onShowSettingsChange(false) },
                     )
                 } else {

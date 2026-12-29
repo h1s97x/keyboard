@@ -2,11 +2,12 @@ package com.zenkit.keyboard.ime
 
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.view.SoundEffectConstants
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -30,10 +31,12 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.zenkit.keyboard.KeyboardApplication
 import com.zenkit.keyboard.MainActivity
 import com.zenkit.keyboard.domain.InputEffect
+import com.zenkit.keyboard.domain.KeySoundVolume
 import com.zenkit.keyboard.domain.KeyboardAction
 import com.zenkit.keyboard.domain.KeyboardSession
 import com.zenkit.keyboard.domain.KeyboardState
 import com.zenkit.keyboard.domain.ThemeMode
+import com.zenkit.keyboard.domain.VibrationStrength
 import com.zenkit.keyboard.domain.Transition
 import com.zenkit.keyboard.ui.theme.KeyboardTheme
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +65,8 @@ class KeyboardImeService : InputMethodService(),
     private var sessionState by mutableStateOf<KeyboardState?>(null)
     private var composeViewRef: ComposeView? = null
     private var serviceScope: CoroutineScope? = null
+    private var toneGenerator: ToneGenerator? = null
+    private var toneGeneratorVolume: Int = -1
 
     private val currentState: KeyboardState
         get() = sessionState ?: KeyboardSession.initial(settingsRepository.settings.value).also {
@@ -160,6 +165,9 @@ class KeyboardImeService : InputMethodService(),
         serviceScope?.cancel()
         serviceScope = null
         composeViewRef = null
+        runCatching { toneGenerator?.release() }
+        toneGenerator = null
+        toneGeneratorVolume = -1
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         vmStore.clear()
         super.onDestroy()
@@ -167,7 +175,12 @@ class KeyboardImeService : InputMethodService(),
 
     private fun onAction(action: KeyboardAction) {
         val settings = settingsRepository.settings.value
-        performFeedback(settings.vibrateOnKey, settings.soundOnKey)
+        performFeedback(
+            vibrate = settings.vibrateOnKey,
+            sound = settings.soundOnKey,
+            strength = settings.vibrationStrength,
+            volume = settings.soundVolume,
+        )
         val transition = KeyboardSession.dispatch(
             state = currentState,
             action = action,
@@ -221,14 +234,17 @@ class KeyboardImeService : InputMethodService(),
         }
     }
 
-    private fun performFeedback(vibrate: Boolean, sound: Boolean) {
-        if (vibrate) vibrateOnce()
-        if (sound) {
-            (composeViewRef ?: window?.window?.decorView)?.playSoundEffect(SoundEffectConstants.CLICK)
-        }
+    private fun performFeedback(
+        vibrate: Boolean,
+        sound: Boolean,
+        strength: VibrationStrength,
+        volume: KeySoundVolume,
+    ) {
+        if (vibrate) vibrateOnce(strength)
+        if (sound) playKeySound(volume)
     }
 
-    private fun vibrateOnce() {
+    private fun vibrateOnce(strength: VibrationStrength) {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
@@ -236,7 +252,33 @@ class KeyboardImeService : InputMethodService(),
             getSystemService(VIBRATOR_SERVICE) as? Vibrator
         }
         if (vibrator?.hasVibrator() == true) {
-            vibrator.vibrate(VibrationEffect.createOneShot(VIBRATE_DURATION_MS, VibrationEffect.DEFAULT_AMPLITUDE))
+            runCatching {
+                vibrator.vibrate(
+                    VibrationEffect.createOneShot(VIBRATE_DURATION_MS, strength.amplitude),
+                )
+            }
+        }
+    }
+
+    private fun playKeySound(volume: KeySoundVolume) {
+        val level = volume.toneVolume
+        // ToneGenerator 的输出音量在构造时固定，档位变化时重建
+        if (toneGenerator != null && toneGeneratorVolume != level) {
+            runCatching { toneGenerator?.release() }
+            toneGenerator = null
+        }
+        val tone = toneGenerator ?: runCatching {
+            ToneGenerator(AudioManager.STREAM_SYSTEM, level)
+        }.getOrNull()?.also {
+            toneGenerator = it
+            toneGeneratorVolume = level
+        }
+        val started = runCatching {
+            tone?.startTone(ToneGenerator.TONE_PROP_BEEP, KEY_SOUND_DURATION_MS) ?: false
+        }.getOrDefault(false)
+        if (!started) {
+            // 部分设备 ToneGenerator 不可用时退回系统点击音
+            (composeViewRef ?: window?.window?.decorView)?.playSoundEffect(android.view.SoundEffectConstants.CLICK)
         }
     }
 
@@ -250,5 +292,6 @@ class KeyboardImeService : InputMethodService(),
 
     private companion object {
         const val VIBRATE_DURATION_MS = 18L
+        const val KEY_SOUND_DURATION_MS = 40
     }
 }
