@@ -12,6 +12,10 @@ The format is based on Keep a Changelog.
 - 通用 ColorOS 风格交互组件（`ui/components/KeyboardInteractions.kt`）：按压回弹 `pressBounce` / `PressableSurface`、列表错峰入场 `StaggerReveal`、统一卡片 `SurfaceCard`（22dp 圆角 + 1dp 发丝描边）、圆形图标按钮 `RoundIconButton`，以及轻量触感 `KeyboardHaptics`（轻点 `CLOCK_TICK` / 确认 `CONFIRM` / 长按 `LONG_PRESS`）。
 - 动效令牌 `KeyboardMotion`：统一 160 / 260 / 380ms 时长、标准与强调缓动曲线，以及按压 / 弹跳 / 收敛 / 键帽 / 气泡预览弹簧参数。
 - 冷启动窗口底色资源 `res/values/colors.xml` 与 `res/values-night/colors.xml`，通过主题 `android:windowBackground` 绑定，深浅色下避免启动白闪。
+- 输入习惯设置：空格键行为（上屏首选 / 上屏拼音）与回车键行为（仅上屏 / 上屏并换行），状态机按配置提交候选、原始拼音或追加换行。
+- 输入反馈细项设置：震动强度（轻 / 中 / 强，对应 `VibrationEffect` 振幅）与按键音音量（低 / 中 / 高，对应 `ToneGenerator` 音量，切档时重建）。
+- 本地词库扩充：多音字次读音、常用姓名与省市地名词、多音字词组、节日与应用词汇；新增简拼（声母首字母）候选，输入 2 个字母起可匹配（如 `nh` → 你好、`wsm` → 为什么）；合并重复的 `chengshi` 词条为「城市 诚实」。
+- 长按操作：26 键顶行字母长按输入数字 1-0，其余字母长按输入常用符号；长按逗号 / 句号（及 9 键数字 1）展开符号面板，带长按触感反馈。
 
 ### Changed
 
@@ -19,6 +23,7 @@ The format is based on Keep a Changelog.
 - 主页：标题与设置图标按钮、状态卡、步骤卡、试用卡、隐私卡错峰上浮入场；状态胶囊颜色渐变与设置圆按钮按压回弹；试用输入框聚焦时描边渐变为强调橙；清空与操作按钮统一为可按压胶囊。
 - 设置页：返回按钮改为圆角图标按钮；主题 / 布局 / 候选数量分段选项选中渐变为强调橙并带按压缩放与选中触感；开关使用统一配色并在切换时触感确认；主页与设置页之间增加推入淡入的页面转场。
 - 键盘：候选栏首选候选 accentSoft 胶囊高亮、候选与设置 / Emoji 图标按钮添加按压回弹；26 键 / 9 键 / 符号 / Emoji 页面切换使用淡入淡出过渡；补充空格、Shift、退格、回车、返回及符号 / 表情切换键的无障碍 `contentDescription` 与 `Role.Button` 语义。
+- 应用名称与用户可见文案统一为「输入法」，去掉「ZenKit 输入法」前缀（内部包名与主题标识保留）。
 - 启动图标接入 ZenKit v2 图标包 `keyboard` 正式资产（石板蓝 #5D6B84，圆角键盘机身 + 三行镂空按键与空格键）：432×432 自适应前景 / 背景 PNG（`mipmap-xxxhdpi`）、五档密度 `ic_launcher.png` / `ic_launcher_round.png` 兜底与 `mipmap-anydpi-v26` 自适应配置，移除原有占位矢量 drawable；图标包未提供 monochrome 单色层，未接入 API 33+ 主题图标。
 
 ### Fixed
