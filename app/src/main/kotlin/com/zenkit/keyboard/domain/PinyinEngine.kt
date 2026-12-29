@@ -35,12 +35,21 @@ class PinyinEngine(
         }
     }
 
-    fun candidates(input: String, useT9: Boolean, limit: Int): List<Candidate> {
+    fun candidates(
+        input: String,
+        useT9: Boolean,
+        limit: Int,
+        userWords: List<UserWord> = emptyList(),
+    ): List<Candidate> {
         if (limit <= 0) return emptyList()
-        return if (useT9) t9Candidates(input, limit) else qwertyCandidates(input, limit)
+        return if (useT9) {
+            t9Candidates(input, limit, userWords)
+        } else {
+            qwertyCandidates(input, limit, userWords)
+        }
     }
 
-    private fun qwertyCandidates(raw: String, limit: Int): List<Candidate> {
+    private fun qwertyCandidates(raw: String, limit: Int, userWords: List<UserWord>): List<Candidate> {
         val input = raw.lowercase().filter { it in 'a'..'z' }
         if (input.isEmpty()) return emptyList()
         val out = LinkedHashMap<String, Candidate>()
@@ -49,6 +58,10 @@ class PinyinEngine(
             out[text] = Candidate(text, pinyin)
         }
 
+        // 用户词频记忆：同拼音优先展示高频用户词（含词典外的自造词）
+        for (word in userWords) {
+            if (word.pinyin == input) add(word.word, word.pinyin)
+        }
         for (entry in wordEntries) {
             if (entry.first == input) add(entry.second, entry.first)
         }
@@ -58,6 +71,9 @@ class PinyinEngine(
         }
         if (input.length >= MIN_INITIALS_LENGTH) {
             initialsIndex[input]?.forEach { (pinyin, word) -> add(word, pinyin) }
+        }
+        for (word in userWords) {
+            if (word.pinyin.startsWith(input) && word.pinyin != input) add(word.word, word.pinyin)
         }
         for (entry in wordEntries) {
             if (entry.first.startsWith(input)) add(entry.second, entry.first)
@@ -83,7 +99,7 @@ class PinyinEngine(
         return variants.toList()
     }
 
-    private fun t9Candidates(raw: String, limit: Int): List<Candidate> {
+    private fun t9Candidates(raw: String, limit: Int, userWords: List<UserWord>): List<Candidate> {
         val digits = raw.filter { it in '2'..'9' }
         if (digits.isEmpty()) return emptyList()
         val out = LinkedHashMap<String, Candidate>()
@@ -92,11 +108,18 @@ class PinyinEngine(
             out[text] = Candidate(text, pinyin)
         }
 
+        val userT9 = userWords.map { it to t9Code(it.pinyin) }
+        for ((word, code) in userT9) {
+            if (code == digits) add(word.word, word.pinyin)
+        }
         t9WordExact[digits]?.forEach { (pinyin, word) -> add(word, pinyin) }
         for (segmentation in segmentT9(digits)) {
             for (combo in combine(segmentation, maxResults = limit, displayPinyin = null)) {
                 add(combo.second, combo.first)
             }
+        }
+        for ((word, code) in userT9) {
+            if (code.startsWith(digits) && code != digits) add(word.word, word.pinyin)
         }
         for ((code, entries) in t9WordExact) {
             if (code.startsWith(digits) && code != digits) {

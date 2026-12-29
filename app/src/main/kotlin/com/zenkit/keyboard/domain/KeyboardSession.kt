@@ -9,6 +9,7 @@ data class KeyboardState(
     val displayPinyin: String = "",
     val candidates: List<Candidate> = emptyList(),
     val lastShiftTapMillis: Long? = null,
+    val userWords: List<UserWord> = emptyList(),
 )
 
 sealed interface KeyboardAction {
@@ -35,6 +36,7 @@ sealed interface InputEffect {
     data object DeleteBackward : InputEffect
     data object EditorEnter : InputEffect
     data class PersistLayout(val layout: LayoutMode) : InputEffect
+    data class RememberWord(val pinyin: String, val word: String) : InputEffect
 }
 
 data class Transition(
@@ -49,13 +51,28 @@ data class Transition(
 object KeyboardSession {
     private const val DOUBLE_SHIFT_INTERVAL_MS = 350L
 
-    fun initial(settings: KeyboardSettings): KeyboardState {
+    fun initial(
+        settings: KeyboardSettings,
+        userWords: List<UserWord> = emptyList(),
+    ): KeyboardState {
         val layout = settings.layoutMode
         return KeyboardState(
             layout = layout,
             language = InputLanguage.CHINESE,
             page = KeyboardPage.LETTERS,
+            userWords = userWords,
         )
+    }
+
+    /** 用户词库变化（新学词条）同步到键盘状态并在组合输入时重算候选。 */
+    fun applyUserLexicon(
+        state: KeyboardState,
+        userWords: List<UserWord>,
+        settings: KeyboardSettings,
+    ): Transition {
+        if (state.userWords == userWords) return Transition(state)
+        val updated = state.copy(userWords = userWords)
+        return if (updated.composing.isEmpty()) Transition(updated) else recompute(updated, settings)
     }
 
     /** 设置变化（候选数、布局、主题等）同步到键盘状态。 */
@@ -68,9 +85,10 @@ object KeyboardSession {
         }
         var current = state
         val effects = ArrayList<InputEffect>()
-        val pending = pendingCommit(current)
+        val pending = pendingCandidate(current)
         if (pending != null) {
-            effects.add(InputEffect.Commit(pending))
+            effects.add(InputEffect.Commit(pending.text))
+            effects.add(InputEffect.RememberWord(pending.pinyin, pending.text))
             current = clearedComposing(current)
         }
         current = forceLayout(current, settings.layoutMode)
@@ -203,28 +221,38 @@ object KeyboardSession {
             return Transition(state, listOf(InputEffect.Commit(" ")))
         }
         if (state.composing.isNotEmpty()) {
-            val text = when (settings.spaceBehavior) {
-                SpaceBehavior.COMMIT_CANDIDATE -> pendingCommit(state) ?: state.composing
-                SpaceBehavior.COMMIT_RAW -> composingText(state)
+            val effects = if (settings.spaceBehavior == SpaceBehavior.COMMIT_RAW) {
+                listOf(InputEffect.Commit(composingText(state)))
+            } else {
+                val pending = pendingCandidate(state)
+                if (pending != null) {
+                    listOf(
+                        InputEffect.Commit(pending.text),
+                        InputEffect.RememberWord(pending.pinyin, pending.text),
+                    )
+                } else {
+                    listOf(InputEffect.Commit(state.composing))
+                }
             }
-            return Transition(clearedComposing(state), listOf(InputEffect.Commit(text)))
+            return Transition(clearedComposing(state), effects)
         }
         return Transition(state, listOf(InputEffect.Commit(" ")))
     }
 
     private fun onEnter(state: KeyboardState, settings: KeyboardSettings): Transition {
         if (state.page == KeyboardPage.LETTERS && state.composing.isNotEmpty()) {
-            val pending = pendingCommit(state) ?: state.composing
-            return when (settings.enterBehavior) {
-                EnterBehavior.COMMIT_CANDIDATE -> Transition(
-                    clearedComposing(state),
-                    listOf(InputEffect.Commit(pending)),
-                )
-                EnterBehavior.LINE_BREAK -> Transition(
-                    clearedComposing(state),
-                    listOf(InputEffect.Commit(pending), InputEffect.EditorEnter),
-                )
+            val pending = pendingCandidate(state)
+            val effects = ArrayList<InputEffect>()
+            if (pending != null) {
+                effects.add(InputEffect.Commit(pending.text))
+                effects.add(InputEffect.RememberWord(pending.pinyin, pending.text))
+            } else {
+                effects.add(InputEffect.Commit(state.composing))
             }
+            if (settings.enterBehavior == EnterBehavior.LINE_BREAK) {
+                effects.add(InputEffect.EditorEnter)
+            }
+            return Transition(clearedComposing(state), effects)
         }
         return Transition(state, listOf(InputEffect.EditorEnter))
     }
@@ -233,16 +261,20 @@ object KeyboardSession {
         val candidate = state.candidates.getOrNull(index) ?: return Transition(state)
         return Transition(
             state = clearedComposing(state),
-            effects = listOf(InputEffect.Commit(candidate.text)),
+            effects = listOf(
+                InputEffect.Commit(candidate.text),
+                InputEffect.RememberWord(candidate.pinyin, candidate.text),
+            ),
         )
     }
 
     private fun onOpenPage(state: KeyboardState, page: KeyboardPage): Transition {
         val effects = ArrayList<InputEffect>()
         var current = state
-        val pending = pendingCommit(current)
+        val pending = pendingCandidate(current)
         if (pending != null) {
-            effects.add(InputEffect.Commit(pending))
+            effects.add(InputEffect.Commit(pending.text))
+            effects.add(InputEffect.RememberWord(pending.pinyin, pending.text))
             current = clearedComposing(current)
         }
         current = current.copy(page = page)
@@ -252,9 +284,10 @@ object KeyboardSession {
     private fun onToggleLanguage(state: KeyboardState, settings: KeyboardSettings): Transition {
         val effects = ArrayList<InputEffect>()
         var current = state
-        val pending = pendingCommit(current)
+        val pending = pendingCandidate(current)
         if (pending != null) {
-            effects.add(InputEffect.Commit(pending))
+            effects.add(InputEffect.Commit(pending.text))
+            effects.add(InputEffect.RememberWord(pending.pinyin, pending.text))
             current = clearedComposing(current)
         }
         val nextLanguage = if (current.language == InputLanguage.CHINESE) {
@@ -274,9 +307,10 @@ object KeyboardSession {
     private fun onToggleLayout(state: KeyboardState, settings: KeyboardSettings): Transition {
         val effects = ArrayList<InputEffect>()
         var current = state
-        val pending = pendingCommit(current)
+        val pending = pendingCandidate(current)
         if (pending != null) {
-            effects.add(InputEffect.Commit(pending))
+            effects.add(InputEffect.Commit(pending.text))
+            effects.add(InputEffect.RememberWord(pending.pinyin, pending.text))
             current = clearedComposing(current)
         }
         val nextLayout = if (current.layout == LayoutMode.QWERTY) LayoutMode.NINE_KEY else LayoutMode.QWERTY
@@ -311,6 +345,7 @@ object KeyboardSession {
             input = state.composing,
             useT9 = useT9,
             limit = settings.candidateCount,
+            userWords = state.userWords,
         )
         val displayPinyin = if (useT9) {
             candidates.firstOrNull()?.pinyin ?: state.composing
@@ -326,9 +361,9 @@ object KeyboardSession {
     private fun composingText(state: KeyboardState): String =
         if (state.layout == LayoutMode.NINE_KEY) state.displayPinyin else state.composing
 
-    private fun pendingCommit(state: KeyboardState): String? {
+    private fun pendingCandidate(state: KeyboardState): Candidate? {
         if (state.composing.isEmpty()) return null
-        return state.candidates.firstOrNull()?.text ?: state.composing
+        return state.candidates.firstOrNull()
     }
 
     private fun clearedComposing(state: KeyboardState): KeyboardState =

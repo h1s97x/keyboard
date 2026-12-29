@@ -61,6 +61,7 @@ class KeyboardImeService : InputMethodService(),
 
     private val container get() = (application as KeyboardApplication).container
     private val settingsRepository get() = container.settingsRepository
+    private val userLexiconRepository get() = container.userLexiconRepository
 
     private var sessionState by mutableStateOf<KeyboardState?>(null)
     private var composeViewRef: ComposeView? = null
@@ -69,7 +70,10 @@ class KeyboardImeService : InputMethodService(),
     private var toneGeneratorVolume: Int = -1
 
     private val currentState: KeyboardState
-        get() = sessionState ?: KeyboardSession.initial(settingsRepository.settings.value).also {
+        get() = sessionState ?: KeyboardSession.initial(
+            settingsRepository.settings.value,
+            userLexiconRepository.words.value,
+        ).also {
             sessionState = it
         }
 
@@ -81,6 +85,17 @@ class KeyboardImeService : InputMethodService(),
             scope.launch {
                 settingsRepository.settings.collect { settings ->
                     applyTransition(KeyboardSession.applySettings(currentState, settings))
+                }
+            }
+            scope.launch {
+                userLexiconRepository.words.collect { words ->
+                    applyTransition(
+                        KeyboardSession.applyUserLexicon(
+                            currentState,
+                            words,
+                            settingsRepository.settings.value,
+                        ),
+                    )
                 }
             }
         }
@@ -108,7 +123,7 @@ class KeyboardImeService : InputMethodService(),
                     ThemeMode.DARK -> true
                 }
                 KeyboardTheme(darkTheme = darkTheme) {
-                    val state = sessionState ?: KeyboardSession.initial(settings)
+                    val state = sessionState ?: KeyboardSession.initial(settings, userLexiconRepository.words.value)
                     KeyboardBoard(
                         state = state,
                         onAction = ::onAction,
@@ -124,7 +139,10 @@ class KeyboardImeService : InputMethodService(),
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         // 新输入会话从干净状态开始，避免遗留组合串
-        sessionState = KeyboardSession.initial(settingsRepository.settings.value)
+        sessionState = KeyboardSession.initial(
+            settingsRepository.settings.value,
+            userLexiconRepository.words.value,
+        )
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -205,6 +223,11 @@ class KeyboardImeService : InputMethodService(),
             InputEffect.DeleteBackward -> deleteOneCharacter()
             InputEffect.EditorEnter -> performEnter()
             is InputEffect.PersistLayout -> settingsRepository.updateLayout(effect.layout)
+            is InputEffect.RememberWord -> userLexiconRepository.record(
+                effect.pinyin,
+                effect.word,
+                System.currentTimeMillis(),
+            )
         }
     }
 

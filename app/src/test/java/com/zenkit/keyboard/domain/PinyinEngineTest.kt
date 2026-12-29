@@ -79,6 +79,30 @@ class PinyinEngineTest {
     }
 
     @Test
+    fun `user words rank first for exact pinyin and custom words work`() {
+        val userWords = listOf(
+            UserWord("nihao", "泥壕", frequency = 9, lastUsedAt = 10L),
+            UserWord("nizaiganma", "你在干嘛", frequency = 2, lastUsedAt = 5L),
+        )
+        val qwerty = engine.candidates("nihao", useT9 = false, limit = 5, userWords = userWords)
+        assertEquals("泥壕", qwerty.first().text)
+
+        val custom = engine.candidates("nizaiganma", useT9 = false, limit = 3, userWords = userWords)
+        assertTrue(custom.any { it.text == "你在干嘛" }, "expected custom word in ${custom.map { it.text }}")
+
+        val t9Custom = engine.candidates(
+            PinyinEngine.t9Code("nizaiganma"),
+            useT9 = true,
+            limit = 5,
+            userWords = userWords,
+        )
+        assertEquals("你在干嘛", t9Custom.first().text)
+
+        val t9Known = engine.candidates("64426", useT9 = true, limit = 5, userWords = userWords)
+        assertEquals("泥壕", t9Known.first().text)
+    }
+
+    @Test
     fun `expanded dictionary covers polyphonic words names and places`() {
         assertEquals("重庆", engine.candidates("chongqing", useT9 = false, limit = 3).first().text)
         assertEquals("出差", engine.candidates("chuchai", useT9 = false, limit = 3).first().text)

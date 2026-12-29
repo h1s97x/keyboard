@@ -42,7 +42,8 @@ class KeyboardSessionTest {
     fun `selecting candidate commits and clears composing`() {
         val typed = type(start(), "nihao")
         val result = KeyboardSession.dispatch(typed.state, KeyboardAction.SelectCandidate(0), settings, 1000L)
-        assertEquals("你好", (result.effects.single() as InputEffect.Commit).text)
+        assertEquals("你好", (result.effects.first() as InputEffect.Commit).text)
+        assertTrue(InputEffect.RememberWord("nihao", "你好") in result.effects)
         assertEquals("", result.state.composing)
         assertTrue(result.state.candidates.isEmpty())
     }
@@ -51,7 +52,13 @@ class KeyboardSessionTest {
     fun `space commits first candidate when composing`() {
         val typed = type(start(), "nihao")
         val result = KeyboardSession.dispatch(typed.state, KeyboardAction.Space, settings, 1000L)
-        assertEquals(listOf<InputEffect>(InputEffect.Commit("你好")), result.effects)
+        assertEquals(
+            listOf<InputEffect>(
+                InputEffect.Commit("你好"),
+                InputEffect.RememberWord("nihao", "你好"),
+            ),
+            result.effects,
+        )
         assertEquals("", result.state.composing)
     }
 
@@ -71,7 +78,8 @@ class KeyboardSessionTest {
     fun `enter with composing commits first candidate without newline`() {
         val typed = type(start(), "wo")
         val result = KeyboardSession.dispatch(typed.state, KeyboardAction.Enter, settings, 1000L)
-        assertEquals("我", (result.effects.single() as InputEffect.Commit).text)
+        assertEquals("我", (result.effects.first() as InputEffect.Commit).text)
+        assertTrue(InputEffect.RememberWord("wo", "我") in result.effects)
     }
 
     @Test
@@ -186,7 +194,13 @@ class KeyboardSessionTest {
         val opened = KeyboardSession.dispatch(typed.state, KeyboardAction.OpenSymbols, settings, 1000L)
         assertEquals(KeyboardPage.SYMBOLS, opened.state.page)
         assertEquals("", opened.state.composing)
-        assertEquals(listOf<InputEffect>(InputEffect.Commit("你")), opened.effects)
+        assertEquals(
+            listOf<InputEffect>(
+                InputEffect.Commit("你"),
+                InputEffect.RememberWord("ni", "你"),
+            ),
+            opened.effects,
+        )
 
         val symbol = KeyboardSession.dispatch(opened.state, KeyboardAction.Symbol("！"), settings, 1000L)
         assertEquals(listOf<InputEffect>(InputEffect.Commit("！")), symbol.effects)
@@ -219,7 +233,13 @@ class KeyboardSessionTest {
         val applied = KeyboardSession.applySettings(typed.state, settings.copy(layoutMode = LayoutMode.NINE_KEY))
         assertEquals(LayoutMode.NINE_KEY, applied.state.layout)
         assertEquals("", applied.state.composing)
-        assertEquals(listOf<InputEffect>(InputEffect.Commit("你")), applied.effects)
+        assertEquals(
+            listOf<InputEffect>(
+                InputEffect.Commit("你"),
+                InputEffect.RememberWord("ni", "你"),
+            ),
+            applied.effects,
+        )
     }
 
     @Test
@@ -271,7 +291,11 @@ class KeyboardSessionTest {
         val typed = type(start(lineBreak), "ni", lineBreak)
         val result = KeyboardSession.dispatch(typed.state, KeyboardAction.Enter, lineBreak, 1000L)
         assertEquals(
-            listOf<InputEffect>(InputEffect.Commit("你"), InputEffect.EditorEnter),
+            listOf<InputEffect>(
+                InputEffect.Commit("你"),
+                InputEffect.RememberWord("ni", "你"),
+                InputEffect.EditorEnter,
+            ),
             result.effects,
         )
         assertEquals("", result.state.composing)
@@ -282,5 +306,25 @@ class KeyboardSessionTest {
         val lineBreak = settings.copy(enterBehavior = EnterBehavior.LINE_BREAK)
         val result = KeyboardSession.dispatch(start(lineBreak), KeyboardAction.Enter, lineBreak, 1000L)
         assertEquals(listOf<InputEffect>(InputEffect.EditorEnter), result.effects)
+    }
+
+    @Test
+    fun `user lexicon update re-ranks composing candidates`() {
+        val typed = type(start(), "ni")
+        val applied = KeyboardSession.applyUserLexicon(
+            typed.state,
+            listOf(UserWord("ni", "泥", frequency = 50, lastUsedAt = 1L)),
+            settings,
+        )
+        assertEquals("泥", applied.state.candidates.first().text)
+        assertEquals(typed.state.composing, applied.state.composing)
+        assertTrue(applied.state.userWords.isNotEmpty())
+    }
+
+    @Test
+    fun `initial state carries user lexicon`() {
+        val words = listOf(UserWord("nihao", "泥壕", frequency = 3, lastUsedAt = 2L))
+        val state = KeyboardSession.initial(settings, words)
+        assertEquals(words, state.userWords)
     }
 }
